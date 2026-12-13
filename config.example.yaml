@@ -75,7 +75,9 @@ feeds:
     min_credits_reserve: 40      # stop new route resolutions below this
   fr24:
     enabled: false               # optional paid upgrade, your own token
-    token_env: FR24_API_TOKEN
+    token_env: FR24_API_TOKEN    # first route source when enabled (ch. 3)
+  adsbdb:
+    enabled: true                # free schedule database, second source
   ais:
     enabled: false               # optional vessel layer
     bbox: null                   # [s, w, n, e]; derived when null
@@ -97,11 +99,47 @@ transit:
 airports:
   home_airport: null             # ICAO code for ARR/DEP colouring
   finals: []                     # [{threshold: [lat, lon], bearing_deg, label}]
+  # The home airport's runway ends, for the derived runway
+  # configuration in the context block (guide ch. 5). One entry
+  # per runway END: {end: "16R", heading_deg: 160, length_ft: 8500}.
+  # Leave empty and the context block says so instead of guessing.
+  runways: []
+
+# Operator identity for aircraft (guide ch. 3): your curated
+# operators file over a local FAA registry index. Both files live
+# in the data directory; build the index with
+# scripts/refresh_faa_registry.sh, and copy
+# src/flights/operators.example.json to operators.json to start
+# curating. Missing files degrade to no identity, never an error.
+enrichment:
+  enabled: true
+  operators_file: "operators.json"
+  faa_index: "faa_index.db"
+
+# The sky context block in state.json (guide ch. 5): home-airport
+# weather, derived runway configuration, FAA NAS delay status,
+# NWS alerts. station defaults to airports.home_airport;
+# nas_airport to the station minus a leading K; alerts_point to
+# [home.lat, home.lon]. All three are overridable here.
+context:
+  enabled: true
+  station: null
+  nas_airport: null
+  alerts_point: null
 
 display:
   sky_priority_over_rail: true
   push_interval_s: 15
   rail_push_interval_s: 5
+  type_icons: true               # type silhouettes in chips (ch. 7)
+  logos_dir: null                # YOUR carrier marks, by ICAO prefix;
+                                 # null = <data_dir>/logos if it exists.
+                                 # The kit ships no airline logos.
+  # Big-screen card push (docs/display-targets.md): a receiver
+  # YOU run. endpoint null disables it. secret_env names the env
+  # var holding the receiver's shared secret, if it wants one.
+  cards: {endpoint: null, surfaces: ["ten-foot"], ttl_s: 180,
+          post_interval_s: 60, secret_env: null}
 
 services:
   flights_mcp: {host: "127.0.0.1", port: 8077}

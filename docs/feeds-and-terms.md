@@ -94,10 +94,10 @@ line means nobody has checked yet.
   still probes it once per process and latches it off.
 - Key: flight history is authenticated-only (anonymous
   requests get 403; verified 2026-12-13). Anonymous mode
-  therefore provides no routes at all; routes stay unknown
-  until a free account's OAuth2 client credentials are
-  configured. An authenticated account also raises the daily
-  budget.
+  therefore provides no routes from OpenSky itself; in the
+  chain (guide ch. 3) adsbdb still answers for free, and FR24
+  answers when enabled. An authenticated account also raises
+  the daily budget.
 - Budgets: anonymous use is about 400 credits per day (usable
   for the state-vector endpoints, not for flight history);
   authenticated use is about 4,000 credits per day. Overhead
@@ -116,18 +116,48 @@ line means nobody has checked yet.
   you show route data publicly), and the terms for display use.
 - Last checked: ____-__-__ by ________ (fill in at build time)
 
-## Flightradar24 (optional, not wired by default)
+## adsbdb (routes: the schedule database)
 
-- What it would provide: route cross-checks and richer
-  enrichment than OpenSky alone, on a paid tier with your own
-  API token (`feeds.fr24.token_env` names the environment
-  variable).
-- Status in this kit: the config reserves the settings and
-  nothing more. No FR24 client ships in this version, so
-  enabling `feeds.fr24.enabled` changes nothing until a builder
-  wires a client in. The guide presents FR24 as an optional
-  upgrade, never a requirement, and the fictional worked example
+- What it provides: a callsign -> flightroute mapping from a
+  free community database: which airports a flight number
+  serves. Endpoint used: `GET https://api.adsbdb.com/v0/callsign/{callsign}`.
+- Key: none.
+- Etiquette as implemented: only airline-shaped callsigns are
+  asked (an ICAO designator plus digits); anything else is a
+  local miss, never a request. Answers are cached by the route
+  chain for 7 days (`data/route_cache.json`), so a scheduled
+  flight number costs at most one request a week.
+- The honest limit: it is a schedule table. For a flight
+  number serving several legs it can name a different leg than
+  the one overhead, which is why the chain asks FR24's live
+  observation first (guide ch. 3).
+- Check before relying on it: the project's current terms and
+  any rate guidance on adsbdb.com.
+- Last checked: ____-__-__ by ________ (fill in at build time)
+
+## Flightradar24 (routes: live positions, optional paid tier)
+
+- What it provides: live flight positions with origin and
+  destination airports, for every aircraft in a bounding box.
+  Endpoint used: `GET https://fr24api.flightradar24.com/api/live/flight-positions/full?bounds=...`.
+- Status in this kit: the client ships (`src/flights/fr24.py`)
+  and is the route chain's first network source when
+  `feeds.fr24.enabled` is true. The fictional worked example
   deliberately runs without it.
+- Two endpoint facts, verified live in December 2026: the API
+  base is `/api`, NOT `/api/v1`; and the FR24 edge rejects
+  non-browser user agents with a fake maintenance page
+  (HTTP 403), so the client sends a browser User-Agent. A
+  maintenance page in response to a hand-rolled call is this,
+  not an outage.
+- Key: your own, from a paid FR24 API tier. It lives only in
+  the environment variable named by `feeds.fr24.token_env` and
+  is sent as an Authorization bearer header.
+- Etiquette as implemented: one sector call serves the whole
+  sky and is cached to a file for four minutes
+  (`data/fr24_sector.json`); matching is by Mode S hex only,
+  because FR24's per-flight lookups take commercial flight
+  numbers, not the ATC callsigns ADS-B carries.
 - Check before relying on it: current pricing and tier limits,
   quoted live by FR24, and whether the tier's terms allow a
   home display.
@@ -146,6 +176,40 @@ line means nobody has checked yet.
   is ever fabricated in the meantime: no state, no ships.
 - Check before relying on it: the AIS source's terms, key
   requirements, and coverage for your harbour.
+- Last checked: ____-__-__ by ________ (fill in at build time)
+
+## The context sources (weather, runways, delays, alerts)
+
+Four free, keyless sources feed the context block
+(`src/flights/context.py`; guide ch. 5). Each is fetched at
+most once per five minutes and cached as its raw payload; a
+failed refresh serves the last good cache marked stale.
+
+- FAA aircraft registry (operator identity): the releasable
+  aircraft database from registry.faa.gov, downloaded by
+  `scripts/refresh_faa_registry.sh` and indexed locally by
+  `src/flights/build_faa_index.py`. One etiquette note that
+  cost real debugging time: the registry's CDN rejects the
+  default curl user agent, so the script presents a browser
+  UA, and it validates the zip before trusting it. The
+  registry is a bulk download, not an API; there is nothing to
+  rate-limit, and a weekly refresh is plenty.
+- aviationweather.gov (METAR/TAF for the home airport):
+  `GET /api/data/metar` and `/api/data/taf` under
+  `https://aviationweather.gov/api/data`, documented at
+  aviationweather.gov/data/api. US government weather data,
+  public domain.
+- FAA NAS status (delay programs):
+  `https://nasstatus.faa.gov/api/airport-status-information`,
+  the AIRPORT_STATUS_INFORMATION XML behind fly.faa.gov's NAS
+  status pages. (The legacy xmlAirportStatus.jsp now redirects
+  there.) Absence of your airport in every list is the feed's
+  own statement that no program is in effect, and the block
+  reports exactly that.
+- National Weather Service alerts (US):
+  `GET https://api.weather.gov/alerts/active?point={lat},{lon}`.
+  The API asks for a descriptive User-Agent; the client sends
+  one. No key.
 - Last checked: ____-__-__ by ________ (fill in at build time)
 
 ## OpenStreetMap (the basemap under everything)

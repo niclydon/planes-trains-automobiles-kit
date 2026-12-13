@@ -70,14 +70,23 @@ plausible pair of airports.
 
 Where it is enforced:
 
-- `src/flights/opensky.py`, `RouteResolver`: the resolution
-  chain runs cheapest first and stops at "unknown". Probable
-  tail numbers (`is_probable_tail()`) are never resolved or
-  cached; private registrations have no published route and
-  looking them up wastes credits. The callsign cache lasts 7
-  days, the per-airframe cache 45 minutes, and failed lookups
-  are remembered for 10 minutes so a busy sky does not re-ask
-  unanswerable questions.
+- `src/flights/routes.py`, `RouteChain`: the chain asks, in
+  order, its own caches, Flightradar24's live positions,
+  adsbdb's schedule database, and OpenSky's per-airframe
+  lookup, and stops at the first answer; every source failing
+  means unknown. Probable tail numbers (`is_probable_tail()`
+  in `src/flights/opensky.py`) are never resolved or cached;
+  private registrations have no published route and looking
+  them up wastes credits. The chain's callsign cache lasts 7
+  days, its per-airframe cache 45 minutes, and a fully-unknown
+  result is trusted for only 10 minutes so a transient failure
+  is retried soon. The order is itself an honesty rule: the
+  witnessed leg (FR24) outranks the scheduled leg (adsbdb),
+  because a schedule table can name a different leg of the
+  same flight number than the one overhead.
+- `src/flights/opensky.py`, `RouteResolver`: the last step's
+  own machinery, with the same caching discipline inside the
+  OpenSky sources.
 - The acceptance gate, `ESTIMATE_GATE_KM` (25 km) in
   `src/flights/opensky.py`: an estimated airport from the
   per-airframe endpoint is accepted only when that airport is
@@ -166,6 +175,13 @@ Where it is enforced:
   glided position whose fix is stale draws hollow, so the
   estimate's age is visible rather than smoothed away.
 - Scheduled-only departures carry "~" (rule 4).
+- The context block's runway configuration
+  (`src/flights/context.py`, `derive_runway_config()`) is a
+  wind-geometry heuristic over the configured runway table and
+  carries `"derived": true` plus a confidence that degrades
+  (calm or variable wind, a near-tie between flows, a heavy
+  crosswind). It is presented as derived everywhere it appears;
+  it is never the tower's actual configuration.
 
 The failure it prevents: estimates quietly hardening into facts
 as they pass from one component to the next.
@@ -231,3 +247,32 @@ Where it is enforced:
 
 The failure it prevents: an alert stream that trains the
 household to ignore alerts, which is the same as having none.
+
+## 10. Operator identity is registry fact, curated fact, or absent
+
+The rule: a name on an aircraft comes from the user's own
+curated operators file, from the FAA registry's registrant
+record, or from the operator string the feed itself carried.
+A role tag comes only from a curated pattern or the public
+military hex block. Anything else is absent, drawn as absent.
+
+Where it is enforced:
+
+- `src/flights/enrich.py`, `Enricher.enrich()`: the resolution
+  order is curated tail, hex block, curated name pattern,
+  cleaned registry name, feed-carried operator string. The
+  registry branch returns `role: None` by construction; only
+  the pattern and hex-block branches can supply a role.
+- The FAA's placeholder rows ("REGISTRATION PENDING", "SALE
+  REPORTED", "CERTIFICATE IN PROCESS") resolve to None: a
+  pending registration is not an identity.
+- `src/flights/operators.example.json`: the shipped starting
+  file's `by_tail` is empty and its patterns are generic
+  functional words only. A `by_tail` entry is the user's own
+  local knowledge, verified against the registry; the kit
+  ships nobody's sightings as fact.
+
+The failure it prevents: a confident wrong name on a
+neighbour's aircraft, and role tags ("medevac", "police")
+invented from nothing, which are claims about real people
+flying real missions.

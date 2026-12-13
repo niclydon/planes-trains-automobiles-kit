@@ -77,11 +77,13 @@ authors never used at home.
         |  positions
         v
   flights poller ----> data/state.json ----+
-        ^                                  |
-        | routes                           v
-  OpenSky Network                   flights MCP service
-                                     (sector, route,
-                                      aircraft, board)
+        ^   ^                              |
+        |   | operator identity            v
+  route chain (FR24,                flights MCP service
+  adsbdb, OpenSky)                   (sector, route,
+        ^                              aircraft, board)
+        | FAA registry index
+        +---- enrichment (your curated operators file)
   transit agency feed                      |
         |                                  v
         +----> transit MCP service -->  player --> renderers
@@ -154,16 +156,22 @@ docs/
   honesty.md            the honesty contract, with enforcing code named
 src/
   common/               geo math, config, surface profiles, MCP skeleton
-  flights/              ADS-B adapters, poller, OpenSky resolver, service
+  flights/              ADS-B adapters, poller, route chain
+                        (FR24/adsbdb/OpenSky), operator
+                        enrichment + FAA registry index, sky
+                        context, service
   transit/              providers (JSON:API, GTFS-RT), geometry, service
-  render/               basemap builder, sky map, rail map, board, text
-  display/              player, sinks, show requests
+  render/               basemap builder, sky map, rail map, board,
+                        text, type icons and chip logos
+  display/              player, sinks, show requests, big-screen
+                        card push
 examples/
   seattle-beacon-hill/  the fictional worked example, two surfaces
 scripts/
   smoke_test.py         no-network acceptance dry run for a fresh config
   privacy_scan.sh       the publish scrub (see AGENT_GUIDE.md ch. 11)
-tests/                  the unit suite (86 tests)
+  refresh_faa_registry.sh  rebuild the local FAA registry index
+tests/                  the unit suite (154 tests)
 ```
 
 ## The worked example
@@ -185,7 +193,10 @@ predictions, frozen maps after a feed dies. Overhead treats
 not lying as the core feature. Positions come only from real
 fixes (with a short, capped glide between them, drawn stale
 when old). Routes resolve through a gated chain or stay
-unknown. Train markers move only between two real fixes.
+unknown. Operator identity comes from a public registry or
+your own curation, or is absent. The runway configuration in
+the context block is labelled derived, because it is a wind
+heuristic, not the tower's word. Train markers move only between two real fixes.
 Scheduled-only departures are marked "~". A down feed renders
 as FEED DOWN. The full contract, with the enforcing code
 named, is `docs/honesty.md`.

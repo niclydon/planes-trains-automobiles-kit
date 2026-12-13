@@ -286,8 +286,10 @@ requirement for today.
 
 ### OpenSky: routes, and the credit budget
 
-OpenSky supplies routes, not positions. Set
-`feeds.opensky.mode` to `anonymous` to start. Registering a
+OpenSky supplies routes, not positions, and in the chain
+(ch. 3) it is the last resort: the only step that spends a
+budget, behind FR24's live positions and the free adsbdb
+database. Set `feeds.opensky.mode` to `anonymous` to start. Registering a
 free account and switching to `authenticated` (OAuth2 client
 credentials, stored only in the environment variables named by
 `client_id_env` and `client_secret_env`) raises the daily
@@ -307,9 +309,10 @@ knowing before you promise anyone routes:
 - The remaining route source is the per-airframe lookup
   (`/api/flights/aircraft`), and flight history is
   authenticated-only: anonymous requests get 403. So anonymous
-  mode means positions, types, and alerts, with routes unknown.
-  That is a legitimate way to run; the display draws "route
-  unknown" rather than guessing.
+  mode means OpenSky itself contributes no routes; the chain's
+  earlier steps (FR24 if enabled, adsbdb) still answer, and
+  what none of them knows draws as "route unknown" rather than
+  a guess.
 - With a free authenticated account, credits are spent by the
   per-airframe lookup. A resolved callsign is cached for 7
   days, so scheduled traffic, the bulk of any sky, costs
@@ -324,20 +327,54 @@ handful of new callsigns a day and the authenticated budget is
 plenty. A home under a busy approach path sees dozens of
 distinct airframes an hour; watch `data/credits.json` for a
 week (ch. 9) and let the numbers, not optimism, say whether the
-budget holds. The fictional example runs anonymous, and its
-walkthrough shows exactly what that costs: every route unknown,
-everything else live.
+budget holds. The fictional example runs anonymous OpenSky,
+and its walkthrough predates the adsbdb step: with adsbdb in
+the chain, an anonymous build still resolves most scheduled
+airline routes for free, and OpenSky's credits are spent only
+on what the first two sources could not answer.
+
+### adsbdb: the free schedule database
+
+Between FR24 and OpenSky sits adsbdb.com, a free, keyless
+community database that maps an airline callsign to the route
+that flight number serves. It needs no account and no key;
+`feeds.adsbdb.enabled` (default true) is the whole setup. Its
+limit is its shape: it is a schedule table, so for a flight
+number that serves several legs it can name a different leg
+than the one overhead. That is a documented failure mode, not
+a suspicion, and it is exactly why the chain asks FR24's live
+observation first and adsbdb second (ch. 3). Treat an adsbdb
+answer as a good answer, not a witnessed one.
 
 ### Optional feeds: FR24 and AIS
 
-Flightradar24, on a paid tier with the human's own token, can
-cross-check routes and enrich aircraft data. Present it as an
-upgrade with a real benefit, never a requirement, and be
-straight about the current state of the kit: the config
-reserves `feeds.fr24` settings, no FR24 client ships in this
-version, and the worked example deliberately runs without it.
-If the human wants it, wiring a client is a small project
-after the base system passes ch. 11.
+Flightradar24, on a paid API tier with the human's own token,
+is the chain's first route source when enabled: it reports the
+leg each aircraft is actually flying, observed live. The
+client ships in this version (`src/flights/fr24.py`); setup is
+`feeds.fr24.enabled: true` plus the token in the environment
+variable named by `feeds.fr24.token_env`. Present it as an
+upgrade with a real benefit, never a requirement: the base
+system runs on adsbdb plus OpenSky, and the worked example
+deliberately runs without it.
+
+Two endpoint facts about FR24, both verified live in
+December 2026 and both easy to get wrong:
+
+- The API base is `https://fr24api.flightradar24.com/api`,
+  NOT `/api/v1`. The positions endpoint is
+  `/live/flight-positions/full` under that base.
+- The FR24 edge rejects non-browser user agents with a fake
+  maintenance page (HTTP 403). The client sends a browser
+  User-Agent; if you ever hand-roll a call and get a
+  maintenance page, that is the cause, not an outage.
+
+One call returns every aircraft in a bounding box around the
+sector with its origin and destination, so the client caches
+the sector answer to a file for four minutes and matches by
+Mode S hex. FR24's per-flight lookups take commercial flight
+numbers, not the ATC callsigns ADS-B carries; hex is the only
+honest join key, and the client uses nothing else.
 
 AIS ship positions follow the same pattern for homes near a
 harbour: the config reserves `feeds.ais` and the sky renderer
@@ -363,44 +400,49 @@ use, and the runner-up ADS-B provider noted in the build log.
 
 Goal: the human understands what a route on their display
 means, and you understand the chain that produces it, before
-any route is drawn. This chapter has no config of its own; it
-governs `feeds.opensky` choices from ch. 2 and sets expectations
+any route is drawn. This chapter governs the `feeds` choices
+from ch. 2 and the `enrichment` block, and sets expectations
 the acceptance checks in ch. 11 will test.
 
 ### The resolution chain
 
-For each aircraft in the sector, the poller asks
-`src/flights/opensky.py` for a route. The chain, cheapest
-first:
+For each aircraft in the sector, the poller asks the chain in
+`src/flights/routes.py` for a route. The order is the order
+the evidence supports, cheapest trustworthy answer first:
 
 1. Probable tail numbers are skipped entirely. A callsign that
    looks like a private registration (the heuristic lives in
-   `is_probable_tail()`) has no published route; it is never
-   looked up and never cached. The aircraft still draws, with
-   no route.
-2. The callsign cache (`data/callsign_routes.json`, 7 days).
-   Routes for scheduled callsigns are stable, so a week is
-   safe, and this is what makes an authenticated budget
-   stretch: most of a busy sky is repeat traffic.
-3. OpenSky `/api/routes?callsign=`, which cost no credits
-   where it existed. OpenSky removed it (404, verified
-   December 2026); the resolver tries it once per process and
-   latches it off. Do not be surprised when this step never
-   answers on the public API.
-4. OpenSky `/api/flights/aircraft?icao24=`, which costs
-   credits, so it runs only when the known balance is above
-   `min_credits_reserve`. Results cache 45 minutes
-   (`data/hex_flights.json`). Authenticated-only: anonymous
-   requests get 403, and the resolver latches the step off
-   after the first one rather than re-asking.
-
-A failed lookup at every step is remembered for 10 minutes, so
-a busy sky does not re-ask the same unanswerable question on
-every poll.
+   `is_probable_tail()` in `src/flights/opensky.py`) has no
+   published route; it is never looked up and never cached.
+   The aircraft still draws, with no route.
+2. The chain's own caches (`data/route_cache.json`): a
+   callsign cache (7 days; airline flight numbers repeat
+   daily, which is what makes every budget below stretch) and
+   a per-hex cache (45 minutes; a fully-unknown result is
+   trusted for only 10 minutes, so a transient failure is
+   retried soon instead of freezing a sky unknown).
+3. Flightradar24 live positions (`src/flights/fr24.py`), when
+   enabled with the human's own token: the leg actually being
+   flown, observed live, for the whole sector in one call
+   cached for four minutes. First among network sources
+   because the one documented failure of the next source was
+   naming the wrong leg of a multi-leg flight number.
+4. adsbdb (`src/flights/adsbdb.py`): free, keyless,
+   schedule-shaped. Costs nothing; can be wrong about which
+   leg is flying, which is why it is not first.
+5. OpenSky (`src/flights/opensky.py`), the credit-costing
+   per-airframe lookup with its own caches, its 25 km
+   acceptance gate (next section), and the
+   `min_credits_reserve` floor. Last because it is the only
+   step that spends a budget. Inside that step, the resolver
+   first tries `/api/routes?callsign=`, which cost no credits
+   where it existed; OpenSky removed it (404, verified
+   December 2026), and the resolver latches it off on the
+   first 404 rather than re-asking.
 
 ### The 25 km gate
 
-Step 4 returns estimated airports: where OpenSky believes the
+Step 5 returns estimated airports: where OpenSky believes the
 airframe's most recent flight began and ended. Estimates can
 be stale or belong to a different leg. The resolver therefore
 accepts an estimated route only when the estimate is anchored
@@ -441,9 +483,56 @@ uses an airport the table lacks, extend the table locally with
 its real name and coordinates, and note the addition in the
 build log.
 
-Output of this chapter: no config, but one build-log paragraph
-the human has heard and accepted: routes are reported, gated,
-or unknown, and unknown is a valid answer.
+### Operator identity
+
+A route says where an aircraft is going; identity says whose
+it is. The poller enriches every aircraft with
+`operator_display` and `operator_role` via
+`src/flights/enrich.py`, resolved in this order:
+
+1. The human's curated operators file
+   (`data/operators.json`; start from
+   `src/flights/operators.example.json`): an exact tail entry
+   wins over everything.
+2. The US military hex block (AE...), which earns a generic
+   military label. The block is public knowledge; no specific
+   unit is ever claimed.
+3. Curated patterns over the registrant name: substrings like
+   LIFE FLIGHT or STATE POLICE that name what an operator
+   does. A pattern may supply the role, and occasionally a
+   cleaned-up display name.
+4. A local index of the FAA aircraft registry: the registrant
+   name, cleaned of corporate suffixes. Build it with
+   `scripts/refresh_faa_registry.sh`, which downloads the
+   FAA's free releasable database and builds
+   `data/faa_index.db` (weekly refresh is plenty; the script
+   validates the download and keeps the old index on any
+   failure). US-only, because that is the registry that
+   publishes registrant names.
+5. The operator string the ADS-B feed itself carried for the
+   airframe, when it carried one.
+
+Two honesty rules ride on this. A role is only ever returned
+when a curated pattern or the hex block supplies one; a bare
+registry name never acquires an invented role. And the FAA's
+placeholder rows ("REGISTRATION PENDING", "SALE REPORTED")
+carry no identity and resolve to nothing. When nothing is
+known, both fields are null and the chip's second line falls
+back to the numbers (ch. 7).
+
+The `by_tail` list is the human's own local knowledge, and it
+must stay that way: an entry is a tail they see over their own
+window, looked up once in the registry and verified. The
+shipped example file's `by_tail` is empty on purpose, and its
+patterns are generic functional words only. Never import
+another user's tail list and call it verified; a wrong name on
+a neighbour's aircraft is exactly the kind of confident error
+this kit exists to avoid.
+
+Output of this chapter: no config beyond the `enrichment`
+block defaults, but one build-log paragraph the human has
+heard and accepted: routes are reported, gated, or unknown,
+and unknown is a valid answer.
 
 ## 4. Transit in your city
 
@@ -587,9 +676,41 @@ airport data). If you cannot source a threshold properly,
 leave the final out. A missing line is honest; a misplaced one
 teaches the eye a wrong approach.
 
-Output of this chapter: `airports.home_airport` set, and
-either a short `finals` list the human recognises or an empty
-one, on purpose.
+### The runway table and the context block
+
+`airports.runways` is the home airport's runway ends, one
+entry per end: `{end: "16R", heading_deg: 160, length_ft:
+8500}`. It feeds the sky context block the poller writes
+into `state.json` beside the aircraft (`src/flights/context.py`):
+the airport's current weather (METAR/TAF from
+aviationweather.gov), a runway configuration derived from the
+wind, the FAA's NAS delay-program status for the airport, and
+active National Weather Service alerts for the home point.
+For the fictional example's KSEA, the table would list 16L,
+16C, 16R, 34L, 34C, 34R with their published headings and
+lengths; source yours the same way as the finals above, from
+the airport's published data.
+
+The runway configuration deserves its label: it is a
+wind-geometry heuristic over this table (rank every end by
+headwind, group the winners into a flow, longest ends first),
+and the block carries `"derived": true` everywhere it appears.
+It is never the tower's actual configuration: real towers also
+run noise-abatement and traffic-driven configurations no wind
+rule can see. Confidence degrades honestly (calm or variable
+wind, a near-tie between flows, or a heavy crosswind all lower
+it), and with no runway table configured the block says so
+instead of guessing. Each source in the block names itself and
+its fetch time; a failed refresh serves the last good cache
+marked stale, and a dead source never breaks the poll. The
+`context` block in the config can override which station,
+NAS airport, and alerts point are used; the defaults derive
+all three from `airports.home_airport` and home.
+
+Output of this chapter: `airports.home_airport` set, either a
+short `finals` list the human recognises or an empty one, on
+purpose, and either a `runways` table sourced from published
+data or an empty one, also on purpose.
 
 ## 6. Alerts
 
@@ -764,6 +885,43 @@ push). `none`: this surface never reacts. A desk display the
 human works at usually wants `card` or `none`; the kitchen map
 can take `map`; a hallway panel can take `page`.
 
+### Chip icons, and pushing cards to screens you do not draw
+
+A chip's second line is the route when one resolved, else the
+operator identity from ch. 3, else the altitude/distance line.
+A chip may also carry one small icon at its right edge
+(`src/render/type_icons.py`, `display.type_icons`, default
+on). The precedence is deliberate: a carrier logo when the
+human has supplied one, else the aircraft-type silhouette from
+the set that ships with the kit (`src/render/type-icons/`:
+eleven category silhouettes plus the designator mapping). The
+kit ships NO airline logos: they are the carriers' trademarks.
+If the human has marks they are entitled to use, one PNG per
+carrier named by its 3-letter ICAO code in `display.logos_dir`
+(or `data/logos/`), and the renderer finds them by callsign
+prefix. The silhouettes are tinted with the chip's ink colour,
+so they read on dark and light glass alike. Anything missing
+degrades to the text chip, silently: decoration never blocks
+data.
+
+Some screens are not yours to draw on at all: a TV interface,
+a shared wall display, a voice-assistant screen. For those,
+the integration is a card: a small fixed-shape object the
+receiver renders in its own style. `src/display/cards.py`
+defines the kit's card contract (id, type, kicker, title, up
+to six short body lines, the surface names it is for, a ttl),
+builds the sky card from the poller state when alerts fire,
+and posts it over HTTP to a receiver the human runs, at the
+endpoint in `display.cards`. The kit ships no receiver and no
+vendor transport, on purpose: the receiving service is the
+human's own (a small endpoint on a media box, a
+home-automation webhook), and its address and any shared
+secret come from config and the environment, never from code.
+A card re-posts on an interval shorter than its ttl while
+alerts persist; when the sky goes quiet the posts stop and
+the last card expires at the receiver on its own.
+`docs/display-targets.md` carries the contract in full.
+
 Framing defaults: `view.sky` and `view.rail` in the config set
 the house defaults (home pixel, metres per pixel, corridor
 centre); each surface's `frame` overrides them. Home sits near
@@ -804,9 +962,10 @@ from the repo root with `PYTHONPATH=src`.
    and refuses credential-shaped values anywhere in the file.
 
 2. Secrets into the environment. OpenSky credentials, the
-   transit API key if any, and the services' shared secret go
-   into environment variables (the names are in the config:
-   `client_id_env`, `client_secret_env`, `api_key_env`,
+   FR24 token if FR24 is enabled, the transit API key if any,
+   and the services' shared secret go into environment
+   variables (the names are in the config: `client_id_env`,
+   `client_secret_env`, `token_env`, `api_key_env`,
    `services.secret_env`). Never into the config, never into
    the build log. Generate the shared secret once
    (`openssl rand -hex 24` or your platform's equivalent) and
@@ -824,7 +983,19 @@ from the repo root with `PYTHONPATH=src`.
    sidecar, with the attribution drawn onto the image. Re-run
    with `--force` when framing changes.
 
-4. One poll. Run the poller once and read the state:
+4. Registry index, then one poll. Build the local FAA
+   registry index enrichment reads (ch. 3), and copy the
+   example operators file into place:
+
+   ```
+   scripts/refresh_faa_registry.sh data
+   cp src/flights/operators.example.json data/operators.json
+   ```
+
+   Both are optional at runtime (enrichment degrades to no
+   identity without them), but identity is half the point of
+   the display, so build them now. Then run the poller once
+   and read the state:
 
    ```
    PYTHONPATH=src python3 -m flights.poller --config config.yaml --once
@@ -1006,7 +1177,16 @@ make a demo look good.
 5. Estimates are labelled estimates. OpenSky per-airframe
    records are estimates, gated at 25 km before use and
    labelled wherever the services hand them out. Glided
-   positions show their age by going hollow when stale.
+   positions show their age by going hollow when stale. The
+   context block's runway configuration is a wind heuristic
+   and carries "derived": true; never present it as the
+   tower's actual configuration.
+6. Identity is fact or absent. An operator name comes from
+   the human's curated file, the FAA registry, or the feed's
+   own operator string; a role tag comes only from a curated
+   pattern or the military hex block. Registry placeholder
+   rows are not identities. Never import another user's tail
+   list as verified fact.
 6. Layers degrade to absent. Missing vessels, missing
    geometry, missing finals: the layer is not drawn. There is
    no placeholder data anywhere in this kit.

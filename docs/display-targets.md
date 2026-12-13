@@ -3,8 +3,9 @@
 A surface profile (AGENT_GUIDE.md ch. 7) describes a display.
 Its `sink` describes how rendered frames reach that display.
 This file is the delivery reference: the three sink types, the
-HTTP device contract in full, and notes for the display classes
-builders actually use.
+HTTP device contract in full, notes for the display classes
+builders actually use, and the card-push contract for screens
+that are not frame sinks at all.
 
 One rule governs everything here: the player renders at exactly
 the profile's pixel size and never rescales or rotates a frame
@@ -169,3 +170,51 @@ sink: {type: textfile, path: "frames/ticker.txt"}
 - Delivery is the same file or HTTP sink as any other surface.
   The reduction is a rendering property, not a delivery one, so
   no sink needs to know the room is shared.
+
+## Card push (screens you do not draw on)
+
+Some screens are not frame sinks at all: a TV interface, a
+shared wall display, a voice-assistant screen, anything whose
+owner renders its own UI. For those, the integration is a
+card, pushed by `src/display/cards.py` over plain HTTP POST as
+JSON, to a receiver the builder runs (`display.cards.endpoint`
+in the config). The kit ships the contract, the sky-card
+builder, and the pusher; it ships no receiver and no vendor
+transport, because the receiving service is the builder's own
+(a small endpoint on a media box, a home-automation webhook, a
+display daemon). If a receiver wants a different envelope,
+that is a small adapter in the builder's code, not a fork of
+this contract.
+
+The contract, enforced by `validate_card()` in the same module:
+
+| Field | Rule |
+| --- | --- |
+| `id` | `^[a-z0-9][a-z0-9-]{0,31}$`; stable per card. A repost with the same id replaces the card. |
+| `type` | `inform` or `status`. |
+| `kicker` | At most 12 chars: the small label over the title. |
+| `title` | 1 to 48 chars. |
+| `body` | At most 6 lines, each at most 120 chars. |
+| `surfaces` | Non-empty list of surface names the receiver declares (for example `["ten-foot"]`). |
+| `ttl_s` | How long the receiver may keep showing the card. |
+| `preempt` | Whether the card may interrupt what is on screen. |
+
+The sky card (`build_sky_card`) is built only from state the
+poller actually carries: the title is the closest alerting
+aircraft's operator name (or callsign), and each body line is
+callsign and type, the route or operator, altitude, distance,
+and the first alert reason that applies. Nothing is invented
+to fill the shape; an aircraft with no route and no known
+operator contributes its numbers and its reason, and that is
+all.
+
+Lifecycle: the pusher re-posts while alerts persist, on
+`display.cards.post_interval_s`, each post refreshing the
+ttl. When the sky goes quiet it simply stops posting, and the
+last card expires at the receiver when its ttl runs out. There
+is deliberately no "clear" call in the contract: expiry is the
+clear, and a receiver that honours ttl never shows a stale
+card. If the receiver requires a shared secret, it travels in
+a header (`x-card-secret` by default) whose value comes from
+the environment variable named by `display.cards.secret_env`;
+the config names the variable, never the value.
