@@ -1,0 +1,33 @@
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime data: state files, caches, basemaps, audit logs.
+# The example's rendered frames are deliverables and are NOT
+# ignored; see the negations at the bottom.
+data/
+
+# Your real config holds your location. Only config.example.yaml
+# is committed; the root config.yaml stays on your machine. (The
+# fictional example's config.yaml under examples/ is a
+# deliverable and IS committed; the leading slash keeps this
+# rule root-only.)
+/config.yaml
+
+# Environment files hold secrets. Secrets never live in git.
+*.env
+.env
+
+# GTFS static bundle cache (the gtfsrt provider downloads it
+# into the data dir; keep any stray copies out of the tree).
+*.gtfs.zip
+gtfs-static.zip
+gtfs_cache/
+
+# Rendered frames are runtime output...
+frames/
+# ...except the worked example's frames, which are part of the
+# repo so the README can show the same moment on two surfaces.
+!examples/**/frames/
+!examples/**/frames/*.png

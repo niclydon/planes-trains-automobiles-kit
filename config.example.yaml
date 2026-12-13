@@ -1,0 +1,112 @@
+# Overhead - example configuration.
+#
+# Copy this file to config.yaml and fill it in. The design
+# conversation that produces each value is AGENT_GUIDE.md; do not
+# guess values your human has not chosen.
+#
+# Secrets are NEVER in this file. Fields ending in _env name an
+# environment variable; the value lives in your environment (or a
+# git-ignored .env you load yourself). The config loader refuses
+# credential-shaped values so this file stays safe to share.
+
+home:
+  lat: 0.0              # decimal degrees, your window
+  lon: 0.0
+  label: "HOME"         # text drawn at the home marker
+  timezone: "UTC"       # IANA name, e.g. "America/New_York"
+
+# Default framing for the primary surface. Each surface below
+# carries its own size/framing and inherits what it does not set.
+view:
+  sky:
+    home_pixel: [512, 72]        # home's pixel in the sky frame
+    metres_per_pixel: 61         # effective zoom of the sky frame
+  rail:
+    center: [0.0, 0.0]           # corridor centre for the rail frame
+    metres_per_pixel: 24
+
+# One profile per physical display. See the design doc / guide
+# ch. 7: a surface is designed, not scaled into existence.
+surfaces:
+  - name: main-panel
+    width_px: 1024
+    height_px: 600
+    orientation: landscape
+    color: full                  # full | mono-blue | mono | eink-grey
+    role: primary-map            # primary-map | companion | ambient | shared
+    viewing_distance_m: 2.0
+    min_type_px: 11              # labels drop below this, never shrink
+    shared_room: false
+    layers: [aircraft, rail, vessels, finals, rings]
+    density: full                # full | reduced | minimal | codes-only
+    alerts: map                  # map | card | page | none
+    frame:
+      home_pixel: [512, 72]
+      metres_per_pixel: 61
+    sink: {type: http, url: "http://127.0.0.1:8080"}
+
+sector:
+  bearing_deg: [90, 270]         # the slice of sky you can see
+  max_distance_km: 30
+  max_altitude_ft: 10000
+  fetch_radius_nm: 20            # must cover max_distance_km
+  poll_interval_s: 30
+  fix_freshness_s: 90
+  dead_reckon_max_age_s: 120     # glide cap between real fixes
+
+# Which flights are interesting is your choice; the tradeoffs are
+# in guide ch. 6. One alert per aircraft entry, never a stream.
+alerts:
+  widebody: true
+  within_km: 2.0                 # null disables the rule
+  below_ft: 3000                 # null disables; near an airport this pops often
+  helicopters: true
+
+feeds:
+  adsb:
+    provider: adsb.fi            # adsb.fi | airplanes.live | adsb.lol | local
+    base_url: "https://opendata.adsb.fi"
+    # For provider "local": base_url of your own readsb/dump1090
+    # JSON feed, e.g. "http://127.0.0.1:8080/data/aircraft.json"
+  opensky:
+    mode: anonymous              # anonymous | authenticated
+    client_id_env: OPENSKY_CLIENT_ID
+    client_secret_env: OPENSKY_CLIENT_SECRET
+    min_credits_reserve: 40      # stop new route resolutions below this
+  fr24:
+    enabled: false               # optional paid upgrade, your own token
+    token_env: FR24_API_TOKEN
+  ais:
+    enabled: false               # optional vessel layer
+    bbox: null                   # [s, w, n, e]; derived when null
+
+transit:
+  provider: jsonapi              # jsonapi | gtfsrt
+  base_url: "https://api.example-transit.org"
+  api_key_env: null              # many agencies are keyless at low rate
+  api_key_header: "x-api-key"    # header name if a key is used
+  routes: []                     # route ids to draw and track
+  corridor_stations: []          # station ids anchoring the shapes
+  exclude_stations: []           # sibling-branch stations to drop
+  stops: []                      # departure board: [{id, label}]
+  agency_logo: null              # path to a mark YOU supply, or null
+  gtfs_static_url: null          # gtfsrt provider: static GTFS zip URL
+  gtfsrt_trip_updates_url: null  # gtfsrt provider: TripUpdates feed
+  gtfsrt_vehicle_positions_url: null
+
+airports:
+  home_airport: null             # ICAO code for ARR/DEP colouring
+  finals: []                     # [{threshold: [lat, lon], bearing_deg, label}]
+
+display:
+  sky_priority_over_rail: true
+  push_interval_s: 15
+  rail_push_interval_s: 5
+
+services:
+  flights_mcp: {host: "127.0.0.1", port: 8077}
+  transit_mcp: {host: "127.0.0.1", port: 8078}
+  secret_env: OVERHEAD_MCP_SECRET   # shared-secret env var name
+
+paths:
+  data_dir: "data"               # state, caches, basemaps live here

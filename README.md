@@ -1,0 +1,179 @@
+# Overhead
+
+A live map of the planes and trains outside your own window,
+built for your own displays, by your own AI assistant.
+
+Overhead watches the slice of sky you can actually see from
+your window (your sector), resolves where the aircraft in it
+are going, tracks the trains on your local line, and renders
+the same live moment onto every display you give it: a kitchen
+panel, a portrait desk display, a departure board, an LED
+ticker, a shared-room TV. Each display gets its own designed
+profile, so a small portrait panel shows a tighter, quieter
+composition of the same sky, never a squished copy of the big
+map.
+
+The same moment, on two surfaces, from the fictional worked
+example in `examples/seattle-beacon-hill/`:
+
+| Kitchen panel, 1024x600 landscape | Desk panel, 480x640 portrait |
+| --- | --- |
+| ![Sky map on a 1024x600 landscape panel](examples/seattle-beacon-hill/frames/kitchen-panel.png) | ![The same sky on a 480x640 portrait panel](examples/seattle-beacon-hill/frames/desk-panel.png) |
+
+Both frames show a fictional home: a rounded neighbourhood
+centroid in Beacon Hill, Seattle, invented for this example.
+No real person's home, window, or displays appear anywhere in
+this repository.
+
+## Hand this repo to your AI
+
+Overhead is built by an AI assistant working with you, not by
+you editing code. Give this repository to your assistant and
+say:
+
+> Read AGENT_GUIDE.md and build this with me.
+
+The guide walks the assistant through interviewing you (your
+window, your sector, your feeds, your displays, your alert
+taste), records every answer in one config file, builds in a
+fixed order, and ends with acceptance checks it must run and
+report. You make the decisions; the assistant does the work;
+the config file is the record of what you decided.
+
+A technically confident human can also follow the guide
+directly. It assumes no knowledge of any particular city: the
+transit chapter covers both API families, and the worked
+example proves the kit on a coast and a transit stack its
+authors never used at home.
+
+## What gets built
+
+```
+  ADS-B community feed (or your own receiver)
+        |  positions
+        v
+  flights poller ----> data/state.json ----+
+        ^                                  |
+        | routes                           v
+  OpenSky Network                   flights MCP service
+                                     (sector, route,
+                                      aircraft, board)
+  transit agency feed                      |
+        |                                  v
+        +----> transit MCP service -->  player --> renderers
+        |      (departures, board,        |        (sky map,
+        |       vehicles, stops)          |         rail map,
+  static GTFS                             |         board, text)
+        |                                 v
+        +----> geometry builder     one sink per surface:
+               data/rail_geometry   file, http, or textfile
+
+  OpenStreetMap tiles --> basemap builder --> cached basemaps
+                        (fetched once, attribution on the map)
+```
+
+Two small services (flights and transit) hold everything the
+feeds said. One player renders a frame per surface and pushes
+each frame to that surface's sink. Everything is configured
+from a single `config.yaml`; changing your sector, your alert
+rules, or your surface set later means editing that file, not
+the code.
+
+## Requirements
+
+- Python 3.12, Pillow, and PyYAML
+  (`pip install pillow pyyaml`). Everything else is the
+  standard library.
+- Optional: `gtfs-realtime-bindings`, only if your transit
+  agency speaks GTFS-Realtime.
+- A computer that stays on (a laptop, a Pi-class board, a home
+  server) and one or more displays, or none: the file sink
+  writes plain PNGs, and the MCP services answer "what is
+  overhead?" on their own.
+- Network access to public feeds. No account is required to
+  start; a free OpenSky account raises the route budget.
+
+Costs: $0 is required. The optional paid upgrade is a
+Flightradar24 API tier (a few dollars a month; their pricing,
+quoted live, is theirs to state). Your own ADS-B receiver is a
+one-time hardware purchase if you want one.
+
+## Repository layout
+
+```
+AGENT_GUIDE.md          the product: build instructions for an AI
+README.md               this file, for the human
+LICENSE                 MIT
+config.example.yaml     the annotated config schema; copy to config.yaml
+docs/
+  feeds-and-terms.md    per-feed limits, etiquette, attribution, checks
+  display-targets.md    sink contracts and display-class notes
+  honesty.md            the honesty contract, with enforcing code named
+src/
+  common/               geo math, config, surface profiles, MCP skeleton
+  flights/              ADS-B adapters, poller, OpenSky resolver, service
+  transit/              providers (JSON:API, GTFS-RT), geometry, service
+  render/               basemap builder, sky map, rail map, board, text
+  display/              player, sinks, show requests
+examples/
+  seattle-beacon-hill/  the fictional worked example, two surfaces
+scripts/
+  smoke_test.py         no-network acceptance dry run for a fresh config
+  privacy_scan.sh       the publish scrub (see AGENT_GUIDE.md ch. 11)
+tests/                  the unit suite (86 tests)
+```
+
+## The worked example
+
+`examples/seattle-beacon-hill/` is a complete build for a
+fictional renter in Beacon Hill, Seattle: a south-facing
+window, Sea-Tac arrivals overhead, the Link 1 Line below, a
+1024x600 kitchen panel and a 480x640 portrait desk panel
+rendering the same sky two ways. Its `WALKTHROUGH.md` narrates
+every decision, the config lines each decision produced, and
+the verification output. It is the fastest way to see what the
+guide produces before starting your own build.
+
+## Honesty is the feature
+
+Flight displays usually lie a little: interpolated positions
+drawn as fact, guessed routes, timetables dressed as live
+predictions, frozen maps after a feed dies. Overhead treats
+not lying as the core feature. Positions come only from real
+fixes (with a short, capped glide between them, drawn stale
+when old). Routes resolve through a gated chain or stay
+unknown. Train markers move only between two real fixes.
+Scheduled-only departures are marked "~". A down feed renders
+as FEED DOWN. The full contract, with the enforcing code
+named, is `docs/honesty.md`.
+
+## Privacy
+
+Your location lives only in your `config.yaml`, on your
+machine. That file is git-ignored, and the config loader
+refuses to load credential-shaped values, so the config is
+safe to share when debugging: it names environment variables,
+never keys. The feeds are polled inbound; nothing about your
+household is published anywhere by this kit.
+
+## License and attribution
+
+Code: MIT (see `LICENSE`).
+
+Map data: (c) OpenStreetMap contributors, available under the
+ODbL. The credit is drawn onto every cached basemap and travels
+with the frames.
+
+Feed data: aircraft positions and routes come from community
+and public feeds (adsb.fi, airplanes.live, adsb.lol, the
+OpenSky Network, and your transit agency), each under its own
+terms. Checking the current terms for your area, and honouring
+their rate limits and attribution asks, is the builder's job;
+`docs/feeds-and-terms.md` is the checklist.
+
+## What this is not
+
+Not a safety tool, not a flight tracker of record, and not a
+source for operational decisions. Positions are community
+receiver data with gaps, routes are best-effort public data,
+and the display says so whenever either runs out.
