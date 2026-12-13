@@ -15,6 +15,14 @@ Honesty rules drawn here:
     dim: the map shows that the position is old.
   - A down feed draws a FEED DOWN band over the basemap. The
     alternative, a frozen pretty map, would be a lie.
+  - A chip's second line is the route when one was resolved,
+    else the operator identity enrichment found, else the
+    altitude/distance line. An unresolved route is never
+    papered over with a schedule guess (see flights/routes.py).
+  - A chip may carry one icon (render/type_icons.py): a
+    builder-supplied carrier logo, else the aircraft-type
+    silhouette. Missing icon files degrade to the text chip,
+    silently; decoration never blocks data.
 """
 import math
 import os
@@ -28,6 +36,7 @@ from common import geo  # noqa: E402
 from common.chips import ChipPlacer, chip_size  # noqa: E402
 from common.config import home_latlon, sector_cfg  # noqa: E402
 from render import fonts  # noqa: E402
+from render import type_icons  # noqa: E402
 from render.matrix import display_code  # noqa: E402
 from render.palette import palette  # noqa: E402
 
@@ -140,6 +149,14 @@ def _chip_lines(ac, chip_lines):
     org = display_code(route.get("origin"))
     dst = display_code(route.get("dest"))
     route_line = ("%s>%s" % (org, dst)) if org and dst else None
+    # No route: the operator identity enrichment resolved, when
+    # it did, outranks the numbers line. "AIRLINE (ROLE)" reads
+    # as a name, which is what this line is for.
+    op_line = None
+    if ac.get("operator_display"):
+        op_line = str(ac["operator_display"])
+        if ac.get("operator_role"):
+            op_line += " (%s)" % ac["operator_role"]
     alt = ac.get("altitude_ft")
     dist = ac.get("dist_km")
     alt_line = None
@@ -151,9 +168,9 @@ def _chip_lines(ac, chip_lines):
         alt_line = "%.1f km" % dist
     lines = [line1]
     if chip_lines >= 2:
-        lines.append(route_line or alt_line)
+        lines.append(route_line or op_line or alt_line)
     if chip_lines >= 3:
-        lines.append(alt_line if route_line else None)
+        lines.append(alt_line if (route_line or op_line) else None)
     return [ln for ln in lines if ln]
 
 
@@ -337,6 +354,17 @@ def render_sky(state, cfg, surface, basemap_img, projector,
     if surface.chip_lines > 0:
         s1 = surface.font_floor(int(round(13 * scale)))
         s2 = surface.font_floor(int(round(11 * scale)))
+        disp_cfg = cfg.get("display") or {}
+        icons_on = disp_cfg.get("type_icons", True)
+        logos_dir = disp_cfg.get("logos_dir")
+        if icons_on and not logos_dir:
+            try:
+                from render.basemap import data_dir as _dd
+                candidate = os.path.join(_dd(cfg), "logos")
+                logos_dir = candidate if os.path.isdir(candidate) \
+                    else None
+            except Exception:
+                logos_dir = None
         count = 0
         for ac, x, y in placed:
             if count >= surface.max_labels:
@@ -346,6 +374,16 @@ def render_sky(state, cfg, surface, basemap_img, projector,
                 continue
             lines = [(texts[0], s1)] + [(t, s2) for t in texts[1:]]
             cw, chh = chip_size(lines, fonts.measure)
+            icon, icon_kind = (None, None)
+            if icons_on:
+                icon, icon_kind = type_icons.chip_icon(
+                    ac.get("callsign"), ac.get("type_code"),
+                    helicopter=bool(ac.get("is_helicopter")),
+                    logos_dir=logos_dir, size_px=64)
+            icon_box = 0
+            if icon is not None:
+                icon_box = max(12, min(44, chh - 6))
+                cw += icon_box + 8
             if not placer.fits(cw, chh):
                 continue
             cx, cy = placer.place(int(round(x)), int(round(y)), cw, chh)
@@ -359,6 +397,20 @@ def render_sky(state, cfg, surface, basemap_img, projector,
                           fill=pal["text"] if i == 0 else pal["dim"])
                 _, lh = fonts.measure(text, size, bold=(i == 0))
                 ty += lh + 1
+            if icon is not None:
+                icon = icon.resize((icon_box, icon_box),
+                                   Image.LANCZOS)
+                ix = cx + cw - icon_box - 4
+                iy = cy + (chh - icon_box) // 2
+                if icon_kind == "type":
+                    # The silhouette's shape lives in its alpha;
+                    # tint it with the chip's ink so it reads on
+                    # dark and light chips alike.
+                    ink = Image.new("RGBA", (icon_box, icon_box),
+                                    pal["text"] + (255,))
+                    img.paste(ink, (ix, iy), icon)
+                else:
+                    img.paste(icon, (ix, iy), icon)
             count += 1
     else:
         # Codes-only surfaces: bare callsign tags, no boxes.

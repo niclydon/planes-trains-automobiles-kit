@@ -248,3 +248,39 @@ def test_load_basemap_missing_raises(tmp_path):
         assert "basemap" in str(e)
     else:
         raise AssertionError("expected FileNotFoundError")
+
+
+# --- chip lines: route, else operator, else numbers -----------------
+
+def test_chip_lines_route_first():
+    from render.sky_map import _chip_lines
+    ac = {"callsign": "ASA123", "type_code": "B739",
+          "route": {"origin": {"icao": "KSEA", "iata": "SEA"},
+                    "dest": {"icao": "KPDX", "iata": "PDX"}},
+          "operator_display": "ALASKA", "operator_role": None,
+          "altitude_ft": 3000, "dist_km": 4.2}
+    lines = _chip_lines(ac, 3)
+    assert lines[0] == "ASA123 B739"
+    assert lines[1] == "SEA>PDX"
+    assert "3,000 ft" in lines[2]
+
+
+def test_chip_lines_operator_when_no_route():
+    from render.sky_map import _chip_lines
+    ac = {"callsign": "N54321", "type_code": "C172",
+          "route": {"origin": None, "dest": None},
+          "operator_display": "HARBOR AIR TOURS",
+          "operator_role": "TOUR",
+          "altitude_ft": 1500, "dist_km": 2.0}
+    lines = _chip_lines(ac, 3)
+    assert lines[1] == "HARBOR AIR TOURS (TOUR)"
+    assert "1,500 ft" in lines[2]
+
+
+def test_chip_lines_numbers_when_nothing_known():
+    from render.sky_map import _chip_lines
+    ac = {"callsign": "N99999", "type_code": "C172",
+          "route": {"origin": None, "dest": None},
+          "altitude_ft": 1500, "dist_km": 2.0}
+    lines = _chip_lines(ac, 3)
+    assert len(lines) == 2 and "1,500 ft" in lines[1]
