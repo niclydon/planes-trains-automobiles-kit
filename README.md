@@ -103,6 +103,25 @@ from a single `config.yaml`; changing your sector, your alert
 rules, or your surface set later means editing that file, not
 the code.
 
+Think of it as a framework in three layers, because that is
+how you are allowed to use it:
+
+1. **Data in.** Providers normalize the feeds into one honest
+   local picture. This layer never invents.
+2. **Data available.** `data/state.json` plus the two services
+   are the stable contract: `flights_sector`, `flights_route`,
+   `flights_aircraft`, `flights_board`, `transit_departures`,
+   `transit_board`, `transit_vehicles`, `transit_stops`. Any
+   program on the machine can build on these, including ones
+   this repo does not ship.
+3. **Visuals out.** A surface profile describes whatever
+   display a home actually has; the renderers and sinks are
+   the replaceable last layer. Ready-made surface modules for
+   common hardware live in `modules/` (a Pi-driven HDMI panel,
+   an ESP32 LED matrix), and `examples/surfaces/` shows the
+   range the profile schema covers. A display nobody has tried
+   before is a new profile, and at most a new sink, not a fork.
+
 ## Requirements
 
 - Python 3.12, Pillow, and PyYAML

@@ -1,0 +1,164 @@
+# Overhead surface examples - FICTIONAL home, real hardware classes.
+#
+# The home, sector, feeds, and transit below are the fictional
+# Beacon Hill, Seattle example from examples/seattle-beacon-hill/
+# (a rounded neighbourhood centroid, no real person). What this
+# example adds is three surface profiles modelled on hardware
+# classes anyone can buy, described in README.md in this
+# directory: a 7-inch HDMI panel, a Pi Zero class computer
+# driving a small portrait HDMI display, and a 24x32 LED matrix.
+
+home:
+  lat: 47.579            # fictional, Beacon Hill neighbourhood centroid
+  lon: -122.311
+  label: "HOME"
+  timezone: "America/Los_Angeles"
+
+view:
+  sky:
+    home_pixel: [512, 72]
+    metres_per_pixel: 61
+  rail:
+    center: [47.5793, -122.3115]   # Beacon Hill station
+    metres_per_pixel: 30
+
+surfaces:
+  # A 7-inch 1024x600 HDMI panel: the main map. In a real build
+  # this surface's sink is usually the computer's own screen or
+  # an http push to a small viewer device on the panel; the file
+  # sink here keeps the example runnable anywhere.
+  - name: seven-inch-panel
+    width_px: 1024
+    height_px: 600
+    orientation: landscape
+    color: full
+    role: primary-map
+    viewing_distance_m: 2.5
+    min_type_px: 11
+    shared_room: false
+    layers: [aircraft, rail, finals, rings]
+    density: full
+    alerts: map
+    frame:
+      home_pixel: [512, 72]
+      metres_per_pixel: 61
+    sink: {type: file, path: "frames/seven-inch-panel.png"}
+
+  # A Pi Zero class single-board computer driving a 3.5-inch
+  # portrait HDMI display on a desk. The Pi does no computing
+  # for the system; it runs a tiny viewer that receives pushed
+  # frames (POST /image, see docs/display-targets.md). The
+  # profile is designed portrait: its own framing, fewer
+  # labels, alerts as a card instead of a band.
+  - name: pi-companion
+    width_px: 480
+    height_px: 640
+    orientation: portrait
+    color: full
+    role: primary-map
+    viewing_distance_m: 0.6
+    min_type_px: 11
+    shared_room: false
+    layers: [aircraft, rail]
+    density: reduced
+    alerts: card
+    frame:
+      home_pixel: [240, 80]
+      metres_per_pixel: 95
+    sink: {type: file, path: "frames/pi-companion.png"}
+
+  # A 24x32 blue LED matrix (32 dots wide, 24 tall): the
+  # ambient surface. It receives text lines, not images: the
+  # nearest aircraft as callsign/type/altitude and route/distance
+  # lines, then the next departures as a marquee. Its driver
+  # scrolls or pages the lines; render_matrix_preview.py in
+  # this directory draws what one instant of it looks like.
+  - name: led-matrix
+    width_px: 32
+    height_px: 24
+    orientation: landscape
+    color: mono-blue
+    role: ambient
+    viewing_distance_m: 1.5
+    min_type_px: 5
+    shared_room: false
+    layers: []
+    density: codes-only
+    alerts: none
+    sink: {type: textfile, path: "frames/led-matrix.txt"}
+
+sector:
+  bearing_deg: [130, 250]
+  max_distance_km: 25
+  max_altitude_ft: 8000
+  fetch_radius_nm: 20
+  poll_interval_s: 30
+  fix_freshness_s: 90
+  dead_reckon_max_age_s: 120
+
+alerts:
+  widebody: true
+  within_km: null        # deliberately off: the flat is not that close
+                         # to the flight path, and the below-ft rule
+                         # already catches the low arrivals she cares
+                         # about. See WALKTHROUGH.md.
+  below_ft: 2500
+  helicopters: true
+
+feeds:
+  adsb:
+    # adsb.lol for this example: it answered live from the build
+    # machine during the dry run in WALKTHROUGH.md. adsb.fi is an
+    # equally good default (the guide compares providers); pick
+    # per what answers from your own network.
+    provider: adsb.lol
+    base_url: "https://api.adsb.lol"
+  opensky:
+    mode: anonymous      # positions only: OpenSky route data is
+                         # authenticated-only (see WALKTHROUGH.md),
+                         # so routes stay unknown until Elena
+                         # registers a free OpenSky account and
+                         # this switches to authenticated
+    client_id_env: OPENSKY_CLIENT_ID
+    client_secret_env: OPENSKY_CLIENT_SECRET
+    min_credits_reserve: 40
+  fr24:
+    enabled: false
+    token_env: FR24_API_TOKEN
+  ais:
+    enabled: false
+    bbox: null
+
+transit:
+  provider: gtfsrt
+  routes: ["100479"]                       # Link 1 Line
+  corridor_stations: ["C15", "C19", "C23"] # SODO, Beacon Hill, Mount Baker
+  exclude_stations: []
+  stops:
+    - {id: "99240", label: "Beacon Hill NB"}  # toward Lynnwood
+    - {id: "99121", label: "Beacon Hill SB"}  # toward Federal Way
+  agency_logo: null
+  gtfs_static_url: "https://www.soundtransit.org/GTFS-rail/40_gtfs.zip"
+  # OneBusAway Puget Sound GTFS-Realtime. The key in these URLs is
+  # OneBusAway's public demo key ("TEST"), published for exactly
+  # this kind of trial; request a free personal key for real use.
+  gtfsrt_trip_updates_url: "https://api.pugetsound.onebusaway.org/api/gtfs_realtime/trip-updates-for-agency/40.pb?key=TEST"
+  gtfsrt_vehicle_positions_url: "https://api.pugetsound.onebusaway.org/api/gtfs_realtime/vehicle-positions-for-agency/40.pb?key=TEST"
+
+airports:
+  home_airport: KSEA
+  finals:
+    - {threshold: [47.440, -122.309], bearing_deg: 344, label: "KSEA final"}
+
+display:
+  sky_priority_over_rail: true
+  push_interval_s: 15
+  rail_push_interval_s: 5
+
+services:
+  flights_mcp: {host: "127.0.0.1", port: 8077}
+  transit_mcp: {host: "127.0.0.1", port: 8078}
+  secret_env: OVERHEAD_MCP_SECRET
+
+paths:
+  data_dir: "data"

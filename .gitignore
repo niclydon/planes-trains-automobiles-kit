@@ -31,3 +31,5 @@ frames/
 # repo so the README can show the same moment on two surfaces.
 !examples/**/frames/
 !examples/**/frames/*.png
+# generated lines files are runtime output even under examples
+examples/**/frames/*.txt

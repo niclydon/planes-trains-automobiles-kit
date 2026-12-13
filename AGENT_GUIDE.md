@@ -47,6 +47,16 @@ adapted to what you already know about them:
   where no fix puts it; a feed that is down shows as down,
   not as an empty sky. This is a feature, and it is why the
   thing can be trusted at a glance.
+- It is a framework, not an appliance: one layer pulls the
+  data in and normalizes it, a second makes it available (a
+  state file and two small query services), and a third turns
+  it into visuals for whatever surface it lands on. Your
+  human may only want the data layer, or may have a display
+  this repo has never seen; both are normal. Ready-made
+  surface modules for common hardware (a Pi-driven panel, an
+  ESP32 LED matrix) live in `modules/`, and a new surface is
+  a profile, and at most a small sink or module, never a
+  rewrite.
 - What it takes: a computer that stays on (a laptop, a mini
   PC, a Raspberry Pi class machine), an internet connection,
   and the displays themselves. The aircraft data comes from
@@ -641,6 +651,20 @@ list. This is the chapter the kit is named for. The data layer
 is shared; the design is per surface. A surface profile is a
 designed composition for one piece of glass, not a scaled copy
 of another surface's frame.
+
+Two references before you design anything. `examples/surfaces/`
+defines three profiles spanning the range the schema covers
+(a full-colour 7-inch map panel, a small portrait companion
+driven by a Pi-class board, and a single-colour LED matrix
+that cannot draw a map at all) and explains the framework
+thinking behind them: data in, data available, visuals out
+for whatever the surface happens to be. And `modules/` holds
+ready-made receiver modules for common hardware (a Pi image
+viewer implementing the HTTP display contract, an ESP32 LED
+matrix driver consuming the text lines), so a surface that
+matches one of those is wiring, not development. Design for
+the displays your human actually has; these are shapes to
+copy, not a shopping list.
 
 ### Inventory the actual displays
 
