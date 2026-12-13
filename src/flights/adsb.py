@@ -100,6 +100,10 @@ def normalize_aircraft(raw):
         "ground_speed_kt": (float(raw["gs"])
                             if raw.get("gs") is not None else None),
         "registration": (raw.get("r") or "").strip() or None,
+        # The operator string the feed itself carried for this
+        # airframe, when it carried one (readsb "ownOp"). Kept
+        # raw: flights/enrich.py decides what it is worth.
+        "own_op": (raw.get("ownOp") or "").strip() or None,
         "type_code": (raw.get("t") or "").strip().upper() or None,
         "description": (raw.get("desc") or "").strip() or None,
         "category": (raw.get("category") or "").strip() or None,

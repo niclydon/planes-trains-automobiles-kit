@@ -14,20 +14,27 @@ Run it one of three ways:
 
 Each cycle: fetch positions around home, keep only aircraft
 inside the configured sector, resolve routes for them (the
-OpenSky chain in opensky.py; probable tail numbers are skipped),
-check the alert rules, and write the data directory's state.json
-atomically (tmp file + os.replace, so a renderer never reads a
-half-written file).
+chain in routes.py: Flightradar24 live positions, then the
+adsbdb schedule database, then the OpenSky lookup; probable
+tail numbers are skipped), identify each aircraft's operator
+(enrich.py: your curated operators file over the local FAA
+registry index), check the alert rules, build the sky context
+block (context.py: home-airport weather, derived runway
+configuration, NAS delay status, weather alerts), and write
+the data directory's state.json atomically (tmp file +
+os.replace, so a renderer never reads a half-written file).
 
 State file shape:
 
     {generated_at, home: {lat, lon}, sector, feed_status,
-     stale, aircraft: [...], alerts: [...]}
+     stale, aircraft: [...], alerts: [...], context: {...}}
 
 Each aircraft is the normalized ADS-B record plus dist_km,
 bearing_deg, fix_time (epoch of the fetch that produced the
-position), is_widebody, is_helicopter, and route
-({origin, dest}, each an airport record or None).
+position), is_widebody, is_helicopter, route ({origin, dest},
+each an airport record or None), and operator_display /
+operator_role (the enrichment result, or None when nothing is
+known about the operator).
 
 When the feed fails the state file is still written, with
 feed_status.ok false, the error text, an empty aircraft list,
@@ -43,11 +50,23 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from common.config import load_config, home_latlon, sector_cfg
 from common.geo import bearing_deg
-from flights import adsb, opensky
+from flights import adsb, context, enrich, routes
 from flights.aircraft_types import is_helicopter, is_widebody
 from flights.sector import AlertTracker, distance_km, in_sector
 
 BURST_GAP_S = 30
+
+_enrichers = {}
+
+
+def _enricher_for(cfg, data_dir):
+    """The process-wide Enricher for this data directory,
+    built once (it caches its operators file and opens the
+    registry index lazily)."""
+    key = os.path.abspath(data_dir)
+    if key not in _enrichers:
+        _enrichers[key] = enrich.load_enricher(cfg, data_dir)
+    return _enrichers[key]
 
 
 def data_dir_for(cfg):
@@ -103,14 +122,25 @@ def poll_once(cfg, tracker, data_dir):
             enriched["is_helicopter"] = is_helicopter(
                 ac.get("type_code"), ac.get("category"))
             callsign = ac.get("callsign")
-            if callsign and not opensky.is_probable_tail(callsign):
-                enriched["route"] = opensky.resolve_route(
+            if callsign:
+                # The chain skips probable tail numbers itself
+                # and returns unknown for them; no callsign at
+                # all means no lookup is attempted either.
+                enriched["route"] = routes.resolve_route(
                     callsign, ac["hex"], ac["lat"], ac["lon"],
-                    cfg, data_dir)
+                    cfg, data_dir, home=home,
+                    radius_km=sector["max_distance_km"])
             else:
-                # No callsign, or a probable tail number: no route
-                # lookup is attempted and none is shown.
                 enriched["route"] = {"origin": None, "dest": None}
+            enricher = _enricher_for(cfg, data_dir)
+            ident = enricher.enrich(
+                registration=ac.get("registration"),
+                callsign=callsign, hexid=ac["hex"],
+                own_op=ac.get("own_op")) if enricher else None
+            enriched["operator_display"] = \
+                ident["display"] if ident else None
+            enriched["operator_role"] = \
+                ident["role"] if ident else None
             # AlertTracker speaks in terms of is_widebody and
             # category == "helicopter"; hand it a copy annotated
             # with the type-based classification.
@@ -126,6 +156,17 @@ def poll_once(cfg, tracker, data_dir):
         tracker.prune([a["hex"] for a in kept])
         kept.sort(key=lambda a: a["dist_km"])
         state["aircraft"] = kept
+    # The context block describes the airport and the weather,
+    # not the feed, so it is built on down cycles too. It never
+    # raises by design; the guard here is belt and braces so a
+    # context failure can never cost a state write.
+    if (cfg.get("context") or {}).get("enabled", True):
+        try:
+            state["context"] = context.build_context(cfg, data_dir,
+                                                     now=now)
+        except Exception as e:  # pragma: no cover - defensive
+            state["context"] = None
+            state["context_error"] = str(e)
     write_state_atomic(data_dir, state)
     return state
 
