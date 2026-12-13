@@ -16,6 +16,69 @@ endpoints, file layout, scheduling, and how to verify. When a
 choice is the human's, ask. When it is yours, make it and say
 what you did.
 
+Start by explaining, not by asking. Your human has not
+necessarily read anything in this repo, and a string of setup
+questions about sectors and feeds means nothing until they
+know what the finished thing is. Before the ch. 1 interview,
+explain the system in plain language, in roughly this shape,
+adapted to what you already know about them:
+
+- What it is: a display, on screens they already own, showing
+  the aircraft in the slice of sky visible from their window
+  and the trains on their local line, updating live. Not an
+  app to check; a quiet piece of the room that is simply right
+  when glanced at.
+- What it shows: each aircraft with its callsign, type,
+  altitude, and distance, and its route when a source actually
+  reports one; trains moving along their real track between
+  real GPS fixes; and a departure board for their stops.
+- Alerts: they choose what is worth interrupting the calm for
+  (a widebody passing, a helicopter, anything very low or very
+  close), and each surface decides how an alert appears, from
+  a band on the big map to a full-screen card on a small one.
+- Surfaces: every display gets its own design. A landscape
+  kitchen panel, a small portrait desk display, a shared-room
+  TV, an e-ink frame, an LED ticker: same live moment, each
+  composed for its size, orientation, and viewing distance,
+  never one image squished onto all of them. A display in a
+  shared room can hide personal detail like the home board.
+- Honesty: the display never invents. An aircraft whose route
+  is unknown is drawn without one; a train is never placed
+  where no fix puts it; a feed that is down shows as down,
+  not as an empty sky. This is a feature, and it is why the
+  thing can be trusted at a glance.
+- What it takes: a computer that stays on (a laptop, a mini
+  PC, a Raspberry Pi class machine), an internet connection,
+  and the displays themselves. The aircraft data comes from
+  free community feeds; route data wants a free OpenSky
+  account (ch. 2 explains, including what anonymous use can
+  and cannot do now); the trains come from their local transit
+  agency's own feed, which ch. 4 helps you find for their
+  city. Nothing about their home leaves their machine: the
+  config with their approximate location lives only there,
+  and credentials are environment variable names, never
+  values in files.
+
+Then ask what caught their interest. Their answer tells you
+which parts to linger on in the interview and which to take
+at the defaults.
+
+Sketch their version before you build it. Once the ch. 1, 4,
+and 7 conversations have produced the raw material (where
+they live and what the window sees, what their transit agency
+publishes, and an inventory of the displays they actually
+own and where those displays sit), stop and describe two or
+three concrete versions of the finished system in a few
+sentences each: which surface shows what, what the alerts
+will feel like, what the board covers. Name the tradeoffs
+plainly (a low-altitude alert rule near an airport fires
+often; a shared-room TV gives up the personal board). Let
+the human pick or amend a sketch. The picked sketch becomes
+the target the config records and the ch. 11 acceptance
+checks are judged against. Building before this sketch is
+how a system ends up technically correct and not what anyone
+wanted.
+
 One decision at a time. Each chapter produces answers that land
 in `config.yaml`, the single record of the design. Interview in
 chapter order, confirm each chapter's output with the human

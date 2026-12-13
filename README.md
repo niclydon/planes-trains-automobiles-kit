@@ -40,6 +40,30 @@ fixed order, and ends with acceptance checks it must run and
 report. You make the decisions; the assistant does the work;
 the config file is the record of what you decided.
 
+> **If you are an AI assistant reading this** because your
+> human pointed you at this repo: read `MUSE.md` (or
+> `AGENTS.md`) and then `AGENT_GUIDE.md` in full. Your first
+> job is to explain the system to your human, per ch. 0, not
+> to start asking setup questions.
+
+What your assistant will walk you through, so nothing here is
+a surprise:
+
+1. An explanation of the system and what it can do, and what
+   in it interests you.
+2. Where home is, at neighbourhood precision, and which way
+   your window faces: that defines the slice of sky.
+3. Your local transit agency's data feed, which the assistant
+   finds and identifies for your city.
+4. The displays you own and where they sit, and a sketch of
+   two or three versions of your finished system to pick from
+   before anything is built.
+5. Your alert taste: what is worth a glance, and what would
+   just be noise in your sky.
+6. The build itself, then a report of the acceptance checks,
+   including a drill that takes the aircraft feed down to show
+   the display saying so.
+
 A technically confident human can also follow the guide
 directly. It assumes no knowledge of any particular city: the
 transit chapter covers both API families, and the worked
