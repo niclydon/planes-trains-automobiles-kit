@@ -1,4 +1,4 @@
-# Surface examples: one framework, three points in its range
+# Surface examples: one framework, four points in its range
 
 First, what this kit actually is, because these examples only
 make sense in that light: **a framework, in three layers.**
@@ -23,8 +23,8 @@ make sense in that light: **a framework, in three layers.**
    is a new profile, and if needed a new sink, not a fork.
 
 Nobody knows in advance what display a given home will use,
-and the framework does not care. The three profiles in this
-directory are not recommendations; they are three points
+and the framework does not care. The four profiles in this
+directory are not recommendations; they are four points
 spanning the range the profile schema covers, from a full
 colour map down to a field of single-colour dots that cannot
 draw a map at all. They are defined in a full working
@@ -91,6 +91,33 @@ instant of the panel from the actual lines file, in the same
 
 ![The LED matrix, one instant](frames/led-matrix.png)
 
+## 4. The big screen (`big-screen`)
+
+A 15-inch 1920x1080 panel on a mini PC that does nothing
+else: the kiosk display (`modules/kiosk-display/`). Where the
+Pi companion is a receiver inside a computer's normal life,
+this machine has no other life. It boots into a graphical
+session that is one browser showing the map, with no desktop
+behind it and nothing to switch to; the map is the whole
+screen, all the time, including when the sky is empty.
+
+The profile is the shared-room design at room scale: role
+`shared` (so the reduction applies: live traffic, a generic
+home marker, no household stop names), full density at a
+14 px type floor for a 4-metre viewing distance, and its own
+framing at 33 m/px. Alerts are `none`. A screen that is
+ambient furniture does not flash cards; the alert surfaces
+are the ones people are actually looking at.
+
+Delivery is the file sink plus the module's map server: the
+player writes `frames/big-screen.png`, the server publishes
+that one file read-only, and the kiosk browser crossfades to
+each new frame. Rendering can live on this machine or on the
+home's always-on machine; the profile does not change either
+way, only the server's address does.
+
+![The big screen frame](frames/big-screen.png)
+
 ## Adapting these
 
 - Any HDMI display works in place of either panel: measure
@@ -121,6 +148,6 @@ PYTHONPATH=src python3 -m display.player --config examples/surfaces/config.yaml 
 python3 examples/surfaces/render_matrix_preview.py
 ```
 
-The player run writes all three surfaces at once: two PNG
+The player run writes all four surfaces at once: three PNG
 frames and the matrix lines file. That is the system working
-as designed: one data layer, three designs.
+as designed: one data layer, four designs.

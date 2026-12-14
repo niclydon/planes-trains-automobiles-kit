@@ -3,10 +3,11 @@
 # The home, sector, feeds, and transit below are the fictional
 # Beacon Hill, Seattle example from examples/seattle-beacon-hill/
 # (a rounded neighbourhood centroid, no real person). What this
-# example adds is three surface profiles modelled on hardware
+# example adds is four surface profiles modelled on hardware
 # classes anyone can buy, described in README.md in this
 # directory: a 7-inch HDMI panel, a Pi Zero class computer
-# driving a small portrait HDMI display, and a 24x32 LED matrix.
+# driving a small portrait HDMI display, a 24x32 LED matrix,
+# and a whole-machine kiosk display on a 15-inch panel.
 
 home:
   lat: 47.579            # fictional, Beacon Hill neighbourhood centroid
@@ -66,6 +67,32 @@ surfaces:
       home_pixel: [240, 80]
       metres_per_pixel: 95
     sink: {type: file, path: "frames/pi-companion.png"}
+
+  # A 15-inch 1920x1080 panel on a mini PC whose only job is
+  # the screen: the kiosk display (modules/kiosk-display/). The
+  # machine boots straight into the map and shows nothing else,
+  # ever, so the profile is the shared-room design at room
+  # distance and alerts are none: alerts belong to the other
+  # surfaces. The player writes the frame to the file sink; the
+  # module's map server publishes that one file to the kiosk
+  # browser. Same sky as the 7-inch panel, composed for glass
+  # four times its area and a room's viewing distance.
+  - name: big-screen
+    width_px: 1920
+    height_px: 1080
+    orientation: landscape
+    color: full
+    role: shared
+    viewing_distance_m: 4.0
+    min_type_px: 14
+    shared_room: true
+    layers: [aircraft, rail, finals, rings]
+    density: full
+    alerts: none
+    frame:
+      home_pixel: [960, 130]
+      metres_per_pixel: 33
+    sink: {type: file, path: "frames/big-screen.png"}
 
   # A 24x32 blue LED matrix (32 dots wide, 24 tall): the
   # ambient surface. It receives text lines, not images: the

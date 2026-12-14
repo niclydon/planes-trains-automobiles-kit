@@ -1,0 +1,22 @@
+# map-server.service - run the kiosk map server at login on the
+# machine that renders (which may be the display machine
+# itself). Install as a USER unit:
+#   cp map-server.service ~/.config/systemd/user/
+#   systemctl --user enable --now map-server.service
+#
+# ADAPT: both paths below. Point them at your kit checkout and
+# at the frame file your kiosk surface's file sink writes (the
+# path is relative to the config's directory; use the absolute
+# path here).
+[Unit]
+Description=Kiosk sky map server (viewer page + latest frame, LAN only)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/you/overhead/modules/kiosk-display/map_server.py --frame /home/you/overhead/frames/big-screen.png
+WorkingDirectory=/home/you/overhead
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

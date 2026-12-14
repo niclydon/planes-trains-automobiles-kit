@@ -1,0 +1,41 @@
+# kiosk-display-session.service - the display machine's whole
+# graphical session: cage running one kiosk Chromium, nothing
+# else. Install as a SYSTEM unit:
+#   sudo cp kiosk-display-session.service /etc/systemd/system/
+#   sudo cp kiosk-chromium /usr/local/bin/
+#   sudo systemctl enable --now kiosk-display-session.service
+#
+# ADAPT: the User/Group below. Create a dedicated unprivileged
+# user for the display (useradd -m kiosk) or name the account
+# that owns the session on your machine. The user needs write
+# access to /var/lib/kiosk-display (the Chromium profile dir).
+[Unit]
+Description=Kiosk sky map display session (cage + Chromium, sky map only)
+After=network-online.target systemd-user-sessions.service plymouth-quit-wait.service getty@tty7.service
+Wants=network-online.target
+Conflicts=getty@tty7.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+Type=simple
+User=kiosk
+Group=kiosk
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=WLR_BACKENDS=drm,libinput,headless
+Environment=WLR_HEADLESS_OUTPUTS=1
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/cage -- /usr/local/bin/kiosk-chromium
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical.target

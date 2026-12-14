@@ -4,6 +4,26 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-14: the kiosk display port
+
+The whole-machine display mode, ported and generalized under
+the same standing rule as the enrichment port below. Full
+story: `docs/narrative/2026-12-14-kiosk-display-port.md`.
+
+- New module `modules/kiosk-display/`: a read-only map server
+  (two routes: the viewer page and the latest frame; 503
+  before the first frame; everything else 404), a systemd
+  user unit for the server, a kiosk Chromium launcher, and a
+  cage session unit that makes the display machine's whole
+  graphical session one browser showing the map and nothing
+  else.
+- `examples/surfaces/` gains the `big-screen` profile it was
+  planned with: 1920x1080, role `shared`, `alerts: none`, its
+  own framing, file sink, with a rendered frame and basemap.
+  The surfaces example is now four profiles.
+- Guide ch. 7 gains the kiosk class; `docs/display-targets.md`
+  gains the kiosk delivery form (pull, not push).
+
 ## 2026-12-14: the enrichment port (9b8542e..d7cdae1)
 
 The reference system's enrichment layer, ported and

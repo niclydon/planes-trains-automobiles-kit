@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# kiosk-chromium - the ONLY client in the kiosk display session.
+# Waits for the map server, then opens the viewer page full
+# screen. No desktop, no shell UI, no cards, nothing else on
+# the display: the map is the whole session.
+#
+# ADAPT: KIOSK_MAP_URL is the one value to set. It defaults to
+# a map server on this same machine; when the kit renders on a
+# different machine, point it at that machine's map server,
+# e.g. KIOSK_MAP_URL=http://mapserver.local:8097/
+set -uo pipefail
+MAP_URL="${KIOSK_MAP_URL:-http://127.0.0.1:8097/}"
+for i in $(seq 1 45); do
+  if curl -fsS --max-time 2 -o /dev/null "${MAP_URL}map.png"; then break; fi
+  sleep 2
+done
+exec /usr/bin/chromium \
+  --kiosk \
+  --autoplay-policy=no-user-gesture-required \
+  --ozone-platform=wayland \
+  --noerrdialogs \
+  --disable-session-crashed-bubble \
+  --disable-features=Translate \
+  --no-first-run \
+  --password-store=basic \
+  --user-data-dir=/var/lib/kiosk-display/chromium \
+  --force-device-scale-factor=1 \
+  --app="$MAP_URL"

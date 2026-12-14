@@ -774,15 +774,17 @@ designed composition for one piece of glass, not a scaled copy
 of another surface's frame.
 
 Two references before you design anything. `examples/surfaces/`
-defines three profiles spanning the range the schema covers
+defines four profiles spanning the range the schema covers
 (a full-colour 7-inch map panel, a small portrait companion
-driven by a Pi-class board, and a single-colour LED matrix
-that cannot draw a map at all) and explains the framework
+driven by a Pi-class board, a single-colour LED matrix
+that cannot draw a map at all, and a whole-machine kiosk
+display on a 15-inch panel) and explains the framework
 thinking behind them: data in, data available, visuals out
 for whatever the surface happens to be. And `modules/` holds
 ready-made receiver modules for common hardware (a Pi image
 viewer implementing the HTTP display contract, an ESP32 LED
-matrix driver consuming the text lines), so a surface that
+matrix driver consuming the text lines, a kiosk module that
+makes one machine be nothing but the map), so a surface that
 matches one of those is wiring, not development. Design for
 the displays your human actually has; these are shapes to
 copy, not a shopping list.
@@ -884,6 +886,24 @@ to the sink's alert channel for 45 s and preempts any view
 push). `none`: this surface never reacts. A desk display the
 human works at usually wants `card` or `none`; the kitchen map
 can take `map`; a hallway panel can take `page`.
+
+The kiosk class: a screen that is only a screen. Sometimes the
+human has a computer and a monitor whose whole job could be
+the map: a spare mini PC, a 15-inch panel in a shared room.
+For that display, do not design a receiver inside an operating
+system's normal life; take the machine over. The profile is
+`shared` with `alerts: none` and a file sink, and
+`modules/kiosk-display/` supplies the rest: a read-only map
+server that publishes the frame file (two routes, nothing
+else) and a display session that is one kiosk browser and
+nothing else, no desktop, no cards, no notifications. It
+renders on the normal cadence whether or not anything is
+alerting, because ambient furniture that only lights up for
+alerts is a billboard, not a window. The one design warning
+is the player's standing one, sharper here: the browser fills
+the viewport with the frame, so a profile that disagrees with
+the panel's real pixels shows a stretched map, not an error.
+Match the profile to the glass exactly.
 
 ### Chip icons, and pushing cards to screens you do not draw
 
