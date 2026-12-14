@@ -29,7 +29,7 @@ A directory under `modules/` containing:
 | --- | --- | --- | --- |
 | `pi-viewer/` | Any Pi-class board + HDMI panel (7-inch 1024x600, 3.5-inch 480x640 portrait, a spare monitor) | HTTP display contract (`POST /image`, `/alert`, `/alert/clear`, `GET /status`) | Ready |
 | `esp32-led-matrix/` | ESP32 + 32x24 monochrome LED matrix | Text lines (`POST /lines`, or poll a URL) | Ready; panel driver is a documented stub with the bench driver shipped |
-| 15-inch panel (EVO Q class) | 15-inch 1920x1080 portable/display panel | HTTP display contract via pi-viewer, with its own profile and design pass | Planned: added when the reference build exists, with its profile in `examples/surfaces/` |
+| `kiosk-display/` | A whole display machine: any small Linux computer + a monitor that is its only job (the reference build is a 15-inch 1920x1080 panel on a mini PC) | A watched file, published read-only by the module's two-route map server (`GET /`, `GET /map.png`) to a kiosk browser session that shows nothing else | Ready; its profile is `big-screen` in `examples/surfaces/` |
 
 The list grows the way the surfaces do: when a new display
 class gets a working reference build, its module lands here
