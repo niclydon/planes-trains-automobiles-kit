@@ -1,0 +1,64 @@
+# Changes
+
+Chronological record of what landed and why. The long-form
+narratives live in `docs/narrative/`; this file is the index
+that points at them.
+
+## 2026-12-14: the enrichment port (9b8542e..d7cdae1)
+
+The reference system's enrichment layer, ported and
+generalized under the project's standing rule (estate-proven
+first, public port second, privacy scan before every push).
+Full story:
+`docs/narrative/2026-12-14-first-release-and-enrichment-port.md`.
+
+- Route chain rebuilt as its own module: FR24 (real client,
+  the user's own token via environment variable), then the
+  free adsbdb schedule step, then credit-guarded OpenSky.
+  adsbdb routes are stamped with their source; a schedule
+  table can return a leg the aircraft is not flying, and the
+  stamp is how the display stays honest about that.
+- Operator enrichment: curated operators file, hex-block
+  labels, an index built from the FAA's public releasable
+  registry (`scripts/build_faa_index.py` in the tree),
+  placeholder rows suppressed, roles never guessed. Chip
+  line 2 is now a fallback chain: route, else operator and
+  role, else ROUTE UNKNOWN.
+- Sky context block in the state file: METAR weather, a
+  runway-in-use line derived from the METAR wind and labelled
+  DERIVED, FAA NAS status, NWS alerts. Each source caches and
+  fails independently.
+- Type icons: a shipped silhouette set (eleven categories)
+  mapped from ICAO designators, drawn in the chip icon slot.
+- Big-screen cards: option, render, and proof cards pushed to
+  a shared big display against a documented card contract.
+- Guide, example configs, and feed-terms docs updated for
+  all of the above. 104 files, 154 tests.
+
+## 2026-12-13: framework framing, surfaces, modules (53145e2)
+
+The three-layer shape (data in, data available, visuals out)
+named a framework in the README and guide ch. 0 and 8.
+`examples/surfaces/` runs three surface profiles (7-inch
+panel, Pi companion, LED matrix) from one config in one
+player run. `modules/` opens with pi-viewer and
+esp32-led-matrix receiver firmware and the module contract;
+the 15-inch panel module is listed as planned.
+
+## 2026-12-13: agent entry points (50f83dd)
+
+`MUSE.md` and `AGENTS.md` at the root for assistants
+arriving in a fresh clone; guide ch. 0 rewritten explain-first
+with the mandatory sketch-their-version step; README gains
+the assistant-addressed note and the six-step walkthrough
+preview.
+
+## 2026-12-13: first public release (0c597d5)
+
+The kit itself: flights and transit pollers, the state file
+contract, the flights (8077) and transit (8078) MCP services,
+surface-profile rendering with a basemap pipeline, the player
+and its sinks, the fictional Seattle worked example run live
+end to end, the agent guide, and the privacy scan that gates
+every publish. 62 files, 88 tests. Design record in
+`docs/narrative/2026-12-14-first-release-and-enrichment-port.md`.
