@@ -171,6 +171,38 @@ sink: {type: textfile, path: "frames/ticker.txt"}
   The reduction is a rendering property, not a delivery one, so
   no sink needs to know the room is shared.
 
+## The kiosk display (a screen that is only a screen)
+
+One delivery form takes the file sink all the way: a display
+machine whose entire graphical session is the map. The sink
+is the ordinary file sink above. The module
+(`modules/kiosk-display/`) adds the two pieces that turn a
+watched file into a whole machine:
+
+- A map server on the rendering machine that publishes the
+  frame file read-only: `GET /` returns a viewer page (black,
+  the frame filling the viewport, crossfading to each new
+  frame so refreshes never flash) and `GET /map.png` returns
+  the latest frame. Everything else is 404, there are no
+  write endpoints at all, and `/map.png` answers 503 until
+  the first frame exists.
+- A display session with nothing in it: `cage` running one
+  Chromium in kiosk mode on the viewer page, as the machine's
+  only graphical session. No desktop, no window manager, no
+  cards, no notifications.
+
+Delivery here is pull, not push: the display asks for the
+frame, the renderer never connects to the display. That is
+what suits a machine too simple, or too locked down, to run
+a receiver of its own.
+
+The surface is typically role `shared` with `alerts: none`:
+it renders on the player's normal cadence whether or not
+anything is alerting, an empty sky renders as an empty sky,
+and nothing preempts the map. If the player stops, the last
+true frame stays up; the frame carries its own render time,
+so a stuck frame is visibly stuck rather than quietly stale.
+
 ## Card push (screens you do not draw on)
 
 Some screens are not frame sinks at all: a TV interface, a
