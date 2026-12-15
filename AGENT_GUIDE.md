@@ -477,11 +477,21 @@ over the first week as the callsign cache warms.
 
 Route data arrives as bare codes. `src/flights/airports.py`
 holds a small built-in table of major airports (code, name,
-city, coordinates). An airport outside the table shows by its
-code alone; no name is invented for it. If the human's sky
-uses an airport the table lacks, extend the table locally with
-its real name and coordinates, and note the addition in the
-build log.
+city, coordinates). Behind it, `src/flights/airport_index.py`
+carries a generated index of some 28,000 codes from the
+OurAirports dataset (public domain; rebuild with
+`scripts/build_airport_index.py`), consulted for display
+names only: the municipality is the place name, with a
+trimmed-airport-name fallback. `opensky.airport_ref` reads the
+table first, then the index. An airport in neither shows by
+its code alone; no name is invented for it. The table's
+coordinates are the only ones the resolver's sanity gate
+trusts; extend the table locally (real name, real
+coordinates, noted in the build log) when the human's sky
+depends on an airport's position, and use the index's
+`OVERRIDES` map, sparingly and with a noted reason, when the
+dataset's municipality is a district or parish rather than
+the place everyone names.
 
 ### Operator identity
 
