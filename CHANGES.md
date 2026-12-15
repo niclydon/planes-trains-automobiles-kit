@@ -4,6 +4,42 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-15: the layered display, the glyph library, line-coloured trains
+
+Full story:
+`docs/narrative/2026-12-15-layered-display-glyph-port.md`.
+
+- Glyph library ported (`src/render/glyphs/`): 16 generated
+  top-down glyphs in day/night variants, the manifest, raw
+  sheets, and the `build_glyph.py` pipeline that cuts new
+  ones (two-threshold key, centroid registration, measured
+  heading corrections).
+- `render/build_line_glyphs.py`: train glyphs tinted in any
+  agency's line colours from a JSON colour map; config
+  `transit.line_styles` resolves each train to its tinted
+  glyph + colour on the layered page (worked example: the
+  shipped agency set, plus the example config's 1 Line).
+- The layered page (`display/layered_server.py`,
+  `layered_feed.py`, `layered.html`): a living page for
+  browser surfaces - basemap once, glyphs interpolated
+  between real fixes (3 s render delay, capped coast),
+  trains interpolated along their own line and snapped to
+  their own track, spotlight/context panel, next-train card,
+  ticker, legend, radar sweep with a slim phosphor trail,
+  faint line-coloured tracks, and a static layer that redraws
+  itself every five seconds (self-heal against composited
+  canvases losing a once-drawn layer). Served on
+  `services.layered` (default 127.0.0.1:8079).
+- Night ground decision: the graded OpenStreetMap bake, one
+  geography in two treatments. A dark-native second tile
+  source was tried in the reference deployment and retired
+  the same day; `tests/test_basemap_alignment.py` pins the
+  bake to its projection end to end instead.
+- Not ported: the estate's scanner-alert overlay (no kit
+  producer); vessels ride the feed as an empty list with the
+  page layer ready. Suite 231; smoke covers the layered
+  server's routes.
+
 ## 2026-12-15: airport place names
 
 Route display gains breadth. Full story:

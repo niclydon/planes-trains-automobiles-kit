@@ -1,0 +1,242 @@
+{
+ "anchor": [
+  0.5,
+  0.5
+ ],
+ "canvas": 160,
+ "categories": {
+  "aircraft-generic": "aircraft-generic",
+  "airliner-narrowbody": "airliner-narrowbody",
+  "airliner-widebody": "airliner-widebody",
+  "bizjet-large": "bizjet-large",
+  "bizjet-light": "bizjet-light",
+  "ga-highwing": "ga-prop",
+  "ga-lowwing": "ga-prop",
+  "heli-heavy": "helicopter",
+  "heli-light": "helicopter",
+  "heli-twin": "helicopter",
+  "motorboat": "motorboat",
+  "regional-jet": "regional-jet",
+  "sailboat": "sailboat",
+  "seaplane": "seaplane",
+  "train-1-line": "train-1-line",
+  "train-blue": "train-blue",
+  "train-cr": "train-cr",
+  "train-green": "train-green",
+  "train-orange": "train-orange",
+  "train-red": "train-red",
+  "train-silver": "train-silver",
+  "train-unknown": "train-unknown",
+  "twin-prop": "twin-prop",
+  "unknown": "unknown",
+  "vessel": "vessel"
+ },
+ "fallbacks": {
+  "aircraft": "aircraft-generic",
+  "helicopter": "helicopter",
+  "train": "train-cr",
+  "unknown": "unknown",
+  "vessel": "vessel"
+ },
+ "glyphs": {
+  "aircraft-generic": {
+   "day": "aircraft-generic-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "aircraft-generic-night.png",
+   "size_px": 42,
+   "source": "raw/sheet-b-ga-heli.webp cell 2,3",
+   "subject": "generic small airplane"
+  },
+  "airliner-narrowbody": {
+   "day": "airliner-narrowbody-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "airliner-narrowbody-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-a-jets.webp cell 1,1",
+   "subject": "narrowbody airliner, two underwing engines"
+  },
+  "airliner-widebody": {
+   "day": "airliner-widebody-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "airliner-widebody-night.png",
+   "size_px": 48,
+   "source": "raw/sheet-a-jets.webp cell 1,2",
+   "subject": "widebody airliner, fat fuselage, large wing"
+  },
+  "bizjet-large": {
+   "day": "bizjet-large-day.png",
+   "heading_correction_deg": 2.5,
+   "kind": "aircraft",
+   "night": "bizjet-large-night.png",
+   "size_px": 44,
+   "source": "raw/sheet-a-jets.webp cell 2,1",
+   "subject": "large business jet, rear engines, T-tail"
+  },
+  "bizjet-light": {
+   "day": "bizjet-light-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "bizjet-light-night.png",
+   "size_px": 38,
+   "source": "raw/sheet-a-jets.webp cell 2,2",
+   "subject": "light business jet (nose call flipped: blunt nose + small tailplane read backwards)"
+  },
+  "ga-prop": {
+   "day": "ga-prop-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "ga-prop-night.png",
+   "size_px": 40,
+   "source": "raw/sheet-b-ga-heli.webp cell 1,1",
+   "subject": "single-prop light airplane (merged GA class)"
+  },
+  "helicopter": {
+   "day": "helicopter-day.png",
+   "heading_correction_deg": -0.2,
+   "kind": "helicopter",
+   "night": "helicopter-night.png",
+   "size_px": 42,
+   "source": "raw/sheet-b-ga-heli.webp cell 1,3",
+   "subject": "helicopter from above: rotor disc, cabin, tail boom"
+  },
+  "motorboat": {
+   "day": "motorboat-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "vessel",
+   "night": "motorboat-night.png",
+   "size_px": 38,
+   "source": "raw/sheet-c-surface.webp cell 2,2",
+   "subject": "small open motorboat, outboard motor"
+  },
+  "regional-jet": {
+   "day": "regional-jet-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "regional-jet-night.png",
+   "size_px": 42,
+   "source": "raw/sheet-a-jets.webp cell 1,3",
+   "subject": "regional jet, tail-mounted engines, T-tail"
+  },
+  "sailboat": {
+   "day": "sailboat-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "sailboat",
+   "night": "sailboat-night.png",
+   "size_px": 40,
+   "source": "raw/sheet-c-surface.webp cell 2,1",
+   "subject": "sailboat, teardrop hull, sail along the centreline"
+  },
+  "seaplane": {
+   "day": "seaplane-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "aircraft",
+   "night": "seaplane-night.png",
+   "size_px": 42,
+   "source": "raw/seaplane.webp",
+   "subject": "floatplane on twin floats"
+  },
+  "train-1-line": {
+   "day": "train-1-line-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-1-line-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_line_glyphs.py",
+   "subject": "train (subway silhouette, 1 Line tint)"
+  },
+  "train-blue": {
+   "day": "train-blue-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-blue-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
+   "subject": "subway train, chain of identical cars (Blue Line tint)"
+  },
+  "train-cr": {
+   "day": "train-cr-day.png",
+   "heading_correction_deg": 0.5,
+   "kind": "train",
+   "night": "train-cr-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,2 via build_train_line_glyphs.py",
+   "subject": "commuter rail train, locomotive and coaches (Commuter Rail purple tint)"
+  },
+  "train-green": {
+   "day": "train-green-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-green-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
+   "subject": "subway train, chain of identical cars (Green Line tint)"
+  },
+  "train-orange": {
+   "day": "train-orange-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-orange-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
+   "subject": "subway train, chain of identical cars (Orange Line tint)"
+  },
+  "train-red": {
+   "day": "train-red-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-red-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
+   "subject": "subway train, chain of identical cars (Red Line tint)"
+  },
+  "train-silver": {
+   "day": "train-silver-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "train",
+   "night": "train-silver-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
+   "subject": "subway train, chain of identical cars (Silver Line tint)"
+  },
+  "train-unknown": {
+   "day": "train-unknown-day.png",
+   "heading_correction_deg": 0.5,
+   "kind": "train",
+   "night": "train-unknown-night.png",
+   "size_px": 46,
+   "source": "raw/sheet-c-surface.webp cell 1,2 via build_train_line_glyphs.py",
+   "subject": "commuter rail train, locomotive and coaches (neutral, line unknown)"
+  },
+  "twin-prop": {
+   "day": "twin-prop-day.png",
+   "heading_correction_deg": 0.5,
+   "kind": "aircraft",
+   "night": "twin-prop-night.png",
+   "size_px": 42,
+   "source": "raw/sheet-a-jets.webp cell 2,3",
+   "subject": "twin turboprop, two propeller discs on the wing"
+  },
+  "unknown": {
+   "day": "unknown-day.png",
+   "heading_correction_deg": 0.0,
+   "kind": "marker",
+   "night": "unknown-night.png",
+   "size_px": 34,
+   "source": "raw/sheet-c-surface.webp cell 2,3",
+   "subject": "plain diamond marker"
+  },
+  "vessel": {
+   "day": "vessel-day.png",
+   "heading_correction_deg": -0.5,
+   "kind": "vessel",
+   "night": "vessel-night.png",
+   "size_px": 48,
+   "source": "raw/sheet-c-surface.webp cell 1,3",
+   "subject": "cargo ship, pointed bow, stern superstructure"
+  }
+ },
+ "version": 1
+}
