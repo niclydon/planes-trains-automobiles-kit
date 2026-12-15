@@ -36,9 +36,11 @@ from common import geo  # noqa: E402
 from common.chips import ChipPlacer, chip_size  # noqa: E402
 from common.config import home_latlon, sector_cfg  # noqa: E402
 from render import fonts  # noqa: E402
+from render import panel as panel_mod  # noqa: E402
 from render import type_icons  # noqa: E402
 from render.matrix import display_code  # noqa: E402
 from render.palette import palette  # noqa: E402
+from render.themes import themed_palette  # noqa: E402
 
 KT_TO_KMH = 1.852
 
@@ -46,6 +48,18 @@ KT_TO_KMH = 1.852
 def _scale(surface):
     """Frame scale relative to the 600 px reference height."""
     return min(surface.width, surface.height) / 600.0
+
+
+def _icon_cap(scale):
+    """Largest chip icon tile (px) at this frame scale.
+
+    Hi-res rule: sizes author against the 600 px reference
+    height and scale with the frame, so a native 1920x1080 frame
+    gets proportionally larger tiles (79 px at scale 1.8) instead
+    of the reference-size tile upscaled by the display. The cap
+    stays under the shipped type icons' 140 px native size, so a
+    tile is never upscaled past its source art."""
+    return min(96, max(44, int(round(44 * scale))))
 
 
 def _sector(state, cfg):
@@ -187,9 +201,19 @@ def _load_rail_geometry(cfg):
 
 
 def render_sky(state, cfg, surface, basemap_img, projector,
-               rail_geometry=None):
-    """One sky frame at exactly the surface's size."""
-    pal = palette(surface)
+               rail_geometry=None, theme=None, panel=None):
+    """One sky frame at exactly the surface's size.
+
+    theme ("day"/"night", render/themes.py) swaps the palette;
+    the basemap grading that goes with it is the caller's job
+    (themes.grade_basemap, cached per theme by the player).
+    panel, when given on a surface carrying the "info-panel"
+    layer, is {"entry": a blurbs payload entry or None,
+    "context": blurbs.context_lines() output, "airport_label",
+    "logos_dir"} and draws render/panel.py's info panel at the
+    top right, reserved against chip placement."""
+    pal = themed_palette(surface, theme) \
+        if (theme is not None or panel is not None) else palette(surface)
     img = basemap_img.convert("RGB")
     if img.size != surface.size:
         img = img.resize(surface.size, Image.LANCZOS)
@@ -314,6 +338,11 @@ def render_sky(state, cfg, surface, basemap_img, projector,
         placer.reserve(0, 0, w, band_h)
     if feed_down:
         placer.reserve(0, h - band_h, w, band_h)
+    show_panel = panel is not None and surface.has_layer("info-panel")
+    if show_panel:
+        rect = panel_mod.panel_reserve(surface)
+        if rect:
+            placer.reserve(*rect)
     home_label = "HOME" if surface.shared_reduction() else \
         str((cfg.get("home") or {}).get("label") or "HOME")
     hl_size = surface.font_floor(int(round(11 * scale)))
@@ -379,10 +408,10 @@ def render_sky(state, cfg, surface, basemap_img, projector,
                 icon, icon_kind = type_icons.chip_icon(
                     ac.get("callsign"), ac.get("type_code"),
                     helicopter=bool(ac.get("is_helicopter")),
-                    logos_dir=logos_dir, size_px=64)
+                    logos_dir=logos_dir, size_px=140)
             icon_box = 0
             if icon is not None:
-                icon_box = max(12, min(44, chh - 6))
+                icon_box = max(12, min(_icon_cap(scale), chh - 6))
                 cw += icon_box + 8
             if not placer.fits(cw, chh):
                 continue
@@ -434,6 +463,14 @@ def render_sky(state, cfg, surface, basemap_img, projector,
     draw.text((hx + 13, hy - hl_h / 2), home_label,
               font=fonts.get_font(hl_size, bold=True),
               fill=pal["accent"])
+
+    # -- info panel (over the map, under the bands) ----------------------
+    if show_panel:
+        panel_mod.draw_info_panel(
+            img, surface, pal, panel.get("entry"),
+            panel.get("context") or [],
+            airport_label=panel.get("airport_label"),
+            logos_dir=panel.get("logos_dir"))
 
     # -- alert band -------------------------------------------------------
     if show_alert_band:

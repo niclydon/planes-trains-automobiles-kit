@@ -462,6 +462,91 @@ class Player:
 
     # -- rendering and pushing --------------------------------------
 
+    def _theme_for(self, state):
+        """The frame's theme from display.theme: "day"/"night"
+        pin it, "auto" decides per frame from the sun and the
+        context block's weather (render/themes.py), and anything
+        else (including unset) keeps the shipped dark scheme by
+        returning None. A decision failure is never a frame
+        failure: it logs and falls back to None."""
+        setting = str((self.cfg.get("display") or {}).get("theme")
+                      or "").strip().lower()
+        if setting in ("day", "night"):
+            return setting
+        if setting != "auto":
+            return None
+        try:
+            from common.config import home_latlon
+            from render.themes import decide_theme
+            home = home_latlon(self.cfg)
+            theme, why = decide_theme(
+                (state or {}).get("context"), lat=home[0], lon=home[1],
+                tz_name=(self.cfg.get("home") or {}).get("timezone")
+                or "UTC")
+            _log("theme: %s [%s]" % (theme, why))
+            return theme
+        except Exception as e:
+            _log("theme decision failed, dark scheme kept: %s" % e)
+            return None
+
+    def _themed_basemap(self, rt, img, theme):
+        """The surface's basemap graded for a theme, cached per
+        (basemap, theme) on the runtime: grading is a bake, not a
+        per-frame cost."""
+        cache = getattr(rt, "_graded_basemaps", None)
+        if cache is None:
+            cache = rt._graded_basemaps = {}
+        key = (id(img), theme)
+        if key not in cache:
+            from render.themes import grade_basemap
+            cache.clear()
+            cache[key] = grade_basemap(img, theme)
+        return cache[key]
+
+    def _info_panel(self, state):
+        """The info-panel payload for one sky frame, or None.
+
+        Built from flights/blurbs.py: the spotlight entry for the
+        rotating cool aircraft and the context lines for the
+        fallback. Every failure degrades to None (no panel) rather
+        than costing the frame: the panel is annotation over the
+        map, never the map itself."""
+        try:
+            from flights import blurbs, enrich
+            if not hasattr(self, "_panel_enricher"):
+                self._panel_enricher = enrich.load_enricher(
+                    self.cfg, self.data_dir)
+            enricher = self._panel_enricher
+            registry_lookup = enricher.registry_row if enricher else None
+            enr = self.cfg.get("enrichment") or {}
+            stories_name = enr.get("stories_file",
+                                   "operator_stories.json")
+            stories_path = os.path.join(self.data_dir, stories_name) \
+                if stories_name else None
+            disp = self.cfg.get("display") or {}
+            payload = blurbs.build_payload(
+                state, registry_lookup=registry_lookup,
+                stories_path=stories_path,
+                polish_cfg=disp.get("polish"))
+            entry = blurbs.spotlight(payload)
+            label = (self.cfg.get("airports") or {}).get("home_airport")
+            if label and len(label) == 4 and label.startswith("K"):
+                label = label[1:]
+            logos_dir = disp.get("logos_dir")
+            if not logos_dir:
+                candidate = os.path.join(self.data_dir, "logos")
+                logos_dir = candidate if os.path.isdir(candidate) else None
+            return {"entry": entry,
+                    "context": blurbs.context_lines(
+                        (state or {}).get("context"),
+                        airport_label=label),
+                    "airport_label": label,
+                    "logos_dir": logos_dir}
+        except Exception as e:
+            _log("info panel build failed, frame ships without it: %s"
+                 % e)
+            return None
+
     def _board_message(self, surface, text):
         try:
             from render.board import render_board_message
@@ -483,7 +568,15 @@ class Player:
                     img = fallback_frame(s, BASEMAP_MISSING_TEXT)
                 else:
                     from render.sky_map import render_sky
-                    img = render_sky(state, self.cfg, s, bm[0], bm[1])
+                    theme = self._theme_for(state)
+                    bm_img = bm[0]
+                    if theme:
+                        bm_img = self._themed_basemap(rt, bm[0], theme)
+                    panel = None
+                    if s.has_layer("info-panel"):
+                        panel = self._info_panel(state)
+                    img = render_sky(state, self.cfg, s, bm_img, bm[1],
+                                     theme=theme, panel=panel)
             rt.sink.push_image(image_to_png_bytes(img))
             return
         if view == "rail":

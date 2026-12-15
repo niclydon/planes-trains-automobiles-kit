@@ -942,6 +942,36 @@ alerts persist; when the sky goes quiet the posts stop and
 the last card expires at the receiver on its own.
 `docs/display-targets.md` carries the contract in full.
 
+The big surface can also carry the info panel: the layer
+`info-panel` on a profile of at least 1100x550 (below that it
+crowds the map it annotates; do not shrink it to fit). The
+panel spotlights the cool aircraft in rotation - a blurb
+composed deterministically from the dossier facts in
+`src/flights/blurbs.py`, never from a model's imagination -
+and falls back to the ch. 5 context block when the sky is
+quiet. Two rules are not negotiable: an individually owned
+aircraft's owner is never named on the panel (the registry
+privacy rule fires in the dossier, before composition), and
+the optional LLM polish (`display.polish`, off by default)
+only ever rewrites a complete draft, through the validator
+that checks every number, name, and role word against the
+facts. Tier-2 operator stories (`enrichment.stories_file`)
+are the human's own offline research with provenance, served
+only when verified and fresh; do not write stories you have
+not researched, and do not copy another sky's file and call
+it verified.
+
+Resolution is native or it is wrong: a surface renders at
+exactly its pixel size, its type and icon tiles scale with
+the frame, and its basemap is built at its size. Never
+produce a small frame and let the display upscale it. The
+theme is part of the surface's design too: `display.theme`
+pins `night` or `day`, or `auto` decides per frame from
+home's sunrise/sunset and the freshness-guarded weather in
+`src/render/themes.py`. The night scheme is the shipped
+default; a shared-room screen in a bright room is the usual
+case for `auto`.
+
 Framing defaults: `view.sky` and `view.rail` in the config set
 the house defaults (home pixel, metres per pixel, corridor
 centre); each surface's `frame` overrides them. Home sits near

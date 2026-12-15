@@ -4,6 +4,39 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-15: the info panel, hi-res, and themes port
+
+The big screen's reading layer, ported and generalized under
+the same standing rule as the ports below. Full story:
+`docs/narrative/2026-12-15-info-panel-hires-themes-port.md`.
+
+- New `src/flights/blurbs.py`: per-cool-aircraft dossiers and
+  deterministic, facts-only blurbs for the info panel, with the
+  individual-owner privacy rule, an optional validator-gated
+  LLM polish layer (off by default, no endpoint shipped), the
+  spotlight rotation, and the context-block panel lines.
+- New `src/flights/operator_stories.py` +
+  `operator_stories.example.json`: tier-2 operator pre-research
+  as a governed data file - verified, provenanced, fresh, or
+  not served. The shipped file is example data.
+- New `src/render/panel.py`: the spotlight/context info panel,
+  drawn at the surface's native size on surfaces carrying the
+  `info-panel` layer, 1100x550 and up.
+- New `src/render/themes.py`: day/night palettes, the sun +
+  fresh-weather theme decision with a diagnosable why string,
+  and Pillow-only basemap grading. Wired by the player under
+  `display.theme` (`night` default, `day`, `auto`).
+- Hi-res: chip icon tiles now scale with the frame (44 px at
+  the 600-line reference, 79 px at 1080 lines, never upscaled
+  past the 140 px source art). The audit found the rest of the
+  hi-res discipline - native-size frames, scaled type, exact-
+  size basemaps - already in the renderer's architecture.
+- Config: `display.theme`, `display.polish`, and
+  `enrichment.stories_file` documented in config.example.yaml.
+- Tests: 158 -> 202, including the privacy rule, the polish
+  validator's gates, the stale-weather theme guard, and a
+  themed 1920x1080 panel frame.
+
 ## 2026-12-14: the kiosk display port
 
 The whole-machine display mode, ported and generalized under

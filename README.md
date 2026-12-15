@@ -125,6 +125,31 @@ how you are allowed to use it:
    covers. A display nobody has tried before is a new profile,
    and at most a new sink, not a fork.
 
+## The info panel, themes, and native resolution
+
+On a big surface, the map can explain itself. Add the
+`info-panel` layer to a surface profile (1100x550 and up) and
+the sky map gains a panel at its top right: the cool aircraft
+of the moment, rotating every 40 seconds, with a short blurb
+composed deterministically from the enrichment facts - operator
+and role, route, the pass's own track memory, and, when the
+builder has researched them offline, provenance-carrying
+operator stories (`src/flights/blurbs.py`,
+`src/flights/operator_stories.py`). When nothing is cool, the
+panel falls back to the sky context block: weather, derived
+runway flow, NAS status, weather alerts. Individually owned
+aircraft are never named: the registry's privacy rule drops
+the owner before the blurb is composed.
+
+Frames render at exactly the surface's pixel size, with type
+and icon tiles scaled to the frame - a 1920x1080 panel gets a
+native 1080-line render, never an upscaled smaller one. And
+the sky has a time of day: `display.theme` (`night`, `day`,
+or `auto`) picks between two full palettes, in `auto` from
+home's actual sunrise and sunset moved by how dark the sky
+really is, with the basemap graded to match
+(`src/render/themes.py`).
+
 ## Requirements
 
 - Python 3.12, Pillow, and PyYAML
