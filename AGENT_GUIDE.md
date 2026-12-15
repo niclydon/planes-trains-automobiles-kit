@@ -989,6 +989,66 @@ the edge opposite the view (a south-facing view puts home
 top-centre, as in the example) so the frame is mostly sky the
 human can see.
 
+### The layered page: a living page instead of baked frames
+
+Everything above assumes the baked-frame model: the renderer
+draws a complete frame and a sink delivers it. A surface with
+a real browser on it (a kiosk machine, a smart display, a
+tablet) can instead serve the **layered page**
+(`src/display/layered_server.py`, page in
+`src/display/layered.html`, feed in
+`src/display/layered_feed.py`): the basemap loads once, and
+aircraft and trains move over it as generated top-down glyphs,
+interpolated between real fixes by the page itself. It reads
+the same state file and transit service the baked renderers
+read - one state, two surfaces - so the two can disagree only
+by a cycle, never by source.
+
+What the page draws, and the rules it keeps:
+
+- **Glyphs, not pins.** Targets are the generated top-down
+  glyph library (`src/render/glyphs/`, manifest at
+  `/glyphs.json`), rotated to heading. Trains wear their
+  line's colour: `transit.line_styles` maps a route id (or
+  line name) to a colour and a tinted glyph built by
+  `src/render/build_line_glyphs.py` from a colour map like
+  `examples/line-colors.example.json`. A line with no style
+  keeps the neutral glyph and no colour; an unknown line never
+  borrows one. Build your own lines' glyphs the same way -
+  the shipped set is one agency's published colours, kept as
+  the worked example.
+- **Trains stay on their track.** A train's marker sits only
+  at a reported fix or on its own line's polyline between the
+  projections of two real fixes (the transit honesty rule,
+  ch. 4, applied to the moving layer), and the drawn point
+  snaps onto its own line's drawn track inside
+  `display.layered.train_snap_m` metres. Past the newest fix
+  a train holds; it never coasts off the track. Aircraft
+  interpolate between fixes and may coast briefly along their
+  reported heading, capped at one state cycle.
+- **The ground is one geography, two grades.** The night
+  ground is the same OpenStreetMap bake as the day, graded by
+  `render/themes.py` - never a second tile source, so the
+  overlays and the ground cannot disagree about where a
+  street is. The bake itself is crop-and-resize against the
+  shared projection, and `tests/test_basemap_alignment.py`
+  pins that agreement end to end: a bake displaced from its
+  projection metadata is the failure that test exists to
+  catch.
+- **Furniture matches the baked frame's.** The spotlight /
+  context panel (ch. 7's panel, same blurbs payload), the
+  next-train card, the context ticker and the legend all come
+  from the same state, so a room running both renderers tells
+  one story.
+
+Run it with `python3 -m display.layered_server --config
+config.yaml [--surface NAME]`; host and port come from
+`services.layered` (default 127.0.0.1:8079). It is a home-LAN
+page; do not expose it to the internet. A surface chooses the
+layered page OR the baked player, not both - the layered page
+is the better picture where a browser exists, and the baked
+frames remain the only option for pushed and dumb displays.
+
 Verification for this chapter: render the same live moment on
 every surface (ch. 8 shows how) and put the frames side by
 side in front of the human. A surface whose frame looks like a

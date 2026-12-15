@@ -203,6 +203,35 @@ and nothing preempts the map. If the player stops, the last
 true frame stays up; the frame carries its own render time,
 so a stuck frame is visibly stuck rather than quietly stale.
 
+## The layered page (a browser that draws its own map)
+
+A display target with a real browser can skip baked frames
+entirely. `src/display/layered_server.py` serves a living
+page for one surface: the basemap loads once, and aircraft
+and trains move over it as generated top-down glyphs,
+interpolated between real fixes by the page. It reads the
+same state file and transit service the frame player reads,
+so the two renderers never disagree by source.
+
+Routes (everything else is 404): `/` the page, `/feed.json`
+one cycle of traffic plus theme and panel, `/geometry.json`
+the projection, range rings, runway landing-path lines and
+rail geometry, `/basemap-day.png` and `/basemap-night.png`
+the surface's basemap in its day and night grades (one
+OpenStreetMap bake, graded - the night ground is the day
+ground graded, never a second tile source),
+`/glyphs.json` and `/glyphs/<name>-<day|night>.png` the
+glyph library, `/type-icons/<cat>.png` the panel's
+silhouettes, `/logos/<CODE>.png` a carrier mark from YOUR
+logos directory when one exists.
+
+Run: `python3 -m display.layered_server --config config.yaml
+[--surface NAME]`, host/port from `services.layered`
+(default 127.0.0.1:8079). Home-LAN only; do not expose it to
+the internet. Design rules (motion model, line-coloured
+trains, snap-to-track, the alignment pin) are in
+AGENT_GUIDE.md ch. 7, "The layered page".
+
 ## Card push (screens you do not draw on)
 
 Some screens are not frame sinks at all: a TV interface, a

@@ -83,6 +83,9 @@ def build_config(tmp):
     # and are never contacted by a primary-map sky frame.
     cfg["transit"] = dict(cfg.get("transit") or {},
                           routes=[], stops=[])
+    cfg["services"] = dict(cfg.get("services") or {},
+                           layered={"host": "127.0.0.1",
+                                    "port": 18099})
     path = os.path.join(tmp, "config.yaml")
     with open(path, "w") as f:
         yaml.safe_dump(cfg, f, sort_keys=False)
@@ -206,10 +209,96 @@ def main():
               colors is None or len(colors) > 8,
               "%s colours" % (len(colors) if colors else "many"))
 
+    check_layered(cfg_path, env)
+
     print("SMOKE %s (%d failure(s), scratch dir %s)"
           % ("FAILED" if FAILURES else "PASSED",
              len(FAILURES), tmp))
     return 1 if FAILURES else 0
+
+
+def check_layered(cfg_path, env):
+    """The layered page's server (guide ch. 7): page, feed,
+    geometry, graded basemap and glyph routes all answer, and
+    the feed carries the smoke state's aircraft."""
+    import urllib.request
+    base = "http://127.0.0.1:18099"
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "display.layered_server",
+         "--config", cfg_path, "--surface", "kitchen-panel"],
+        cwd=REPO_ROOT, env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True)
+    try:
+        page = None
+        for _ in range(60):
+            try:
+                with urllib.request.urlopen(base + "/",
+                                            timeout=2) as r:
+                    page = r.read().decode("utf-8", "replace")
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                import time as _t
+                _t.sleep(0.5)
+        check("layered server serves the page",
+              page is not None and "layered" in page.lower()
+              and "OVERHEAD" in page or (page is not None
+              and "canvas" in page),
+              "" if page else "no response")
+
+        def get(path):
+            with urllib.request.urlopen(base + path,
+                                        timeout=5) as r:
+                return r.status, r.read()
+
+        try:
+            status, body = get("/feed.json")
+            feed = json.loads(body)
+            check("layered feed answers with the smoke traffic",
+                  status == 200
+                  and feed["counts"]["aircraft"] >= 1
+                  and feed["theme"]["name"] in ("day", "night"),
+                  "counts=%s" % (feed.get("counts"),))
+        except Exception as e:
+            check("layered feed answers with the smoke traffic",
+                  False, str(e))
+        try:
+            status, body = get("/geometry.json")
+            geom = json.loads(body)
+            check("layered geometry carries projection + snap",
+                  status == 200 and "projection" in geom
+                  and geom.get("snap_px", 0) > 0
+                  and geom["width"] == 1024,
+                  "")
+        except Exception as e:
+            check("layered geometry carries projection + snap",
+                  False, str(e))
+        try:
+            status, body = get("/basemap-night.png")
+            check("layered graded night basemap answers",
+                  status == 200 and body[:8] == b"\x89PNG\r\n\x1a\n",
+                  "")
+        except Exception as e:
+            check("layered graded night basemap answers", False,
+                  str(e))
+        try:
+            status, body = get("/glyphs.json")
+            man = json.loads(body)
+            status2, body2 = get("/glyphs/train-red-day.png")
+            check("layered glyph library answers",
+                  status == 200 and "train-red" in man["glyphs"]
+                  and status2 == 200
+                  and body2[:8] == b"\x89PNG\r\n\x1a\n",
+                  "")
+        except Exception as e:
+            check("layered glyph library answers", False, str(e))
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
 
 
 if __name__ == "__main__":

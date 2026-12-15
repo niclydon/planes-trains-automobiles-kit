@@ -92,6 +92,14 @@ transit:
   exclude_stations: []           # sibling-branch stations to drop
   stops: []                      # departure board: [{id, label}]
   agency_logo: null              # path to a mark YOU supply, or null
+  # Line colours for the layered page (guide ch. 7): each train
+  # wears its line's colour as a tinted glyph, keyed here by
+  # route id (or line name). slug names the tinted glyph
+  # train-<slug>, built with render/build_line_glyphs.py from a
+  # colour map like examples/line-colors.example.json; a line
+  # with no entry keeps the neutral train glyph and no colour.
+  line_styles:
+    "100479": {color: "#00843D", slug: "1-line", label: "1 Line"}
   gtfs_static_url: null          # gtfsrt provider: static GTFS zip URL
   gtfsrt_trip_updates_url: null  # gtfsrt provider: TripUpdates feed
   gtfsrt_vehicle_positions_url: null
@@ -157,6 +165,10 @@ display:
   # null = polish off, whatever enabled says.
   polish: {enabled: false, endpoint: null, model: null,
            timeout_s: 12, max_words: 70}
+  # The layered page (guide ch. 7): title/kicker brand the
+  # header; train_snap_m is the radius inside which a train's
+  # drawn point snaps onto its own line's drawn track.
+  layered: {title: "OVERHEAD", kicker: "LIVE SKY", train_snap_m: 250}
   type_icons: true               # type silhouettes in chips (ch. 7)
   logos_dir: null                # YOUR carrier marks, by ICAO prefix;
                                  # null = <data_dir>/logos if it exists.
@@ -170,6 +182,9 @@ display:
 services:
   flights_mcp: {host: "127.0.0.1", port: 8077}
   transit_mcp: {host: "127.0.0.1", port: 8078}
+  # The layered page's server (guide ch. 7): serves the living
+  # page - basemap, glyphs, feed and geometry - for one surface.
+  layered: {host: "127.0.0.1", port: 8079}
   secret_env: OVERHEAD_MCP_SECRET   # shared-secret env var name
 
 paths:

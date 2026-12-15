@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Overhead - Layered</title>
+<style>
+  html, body { margin:0; padding:0; background:#000; overflow:hidden; height:100%;
+               font-family:Lato, "DejaVu Sans", sans-serif; }
+  #stage { position:absolute; transform-origin:0 0; overflow:hidden; background:#000; }
+  #stage img.basemap { position:absolute; inset:0; width:100%; height:100%;
+                       opacity:0; transition:opacity .6s linear; }
+  #stage canvas.layer { position:absolute; inset:0; }
+  #chips { position:absolute; inset:0; }
+  .glass { background:var(--chip-bg); border:2px solid var(--chip-edge);
+           border-radius:12px; box-shadow:4px 5px 0 rgba(0,0,0,.25);
+           color:var(--chip-tx); }
+  /* Moving-layer labels: bare text beside the glyph, no box; a
+   * soft halo in the opposite theme tone keeps them readable on
+   * both basemaps. */
+  .tag { position:absolute; left:0; top:0; width:max-content;
+         max-width:320px; pointer-events:none; color:var(--chip-tx);
+         text-shadow:0 0 4px var(--label-halo), 0 0 4px var(--label-halo),
+                     0 0 9px var(--label-halo), 1px 1px 2px var(--label-halo);
+         will-change:transform,opacity; }
+  .tag .t1 { font-size:13px; font-weight:700; line-height:16px;
+             display:flex; align-items:center; white-space:nowrap; }
+  .tag .t2 { font-size:11px; line-height:14px; white-space:nowrap;
+             opacity:.88; }
+  .tag .tb { font-size:11px; font-weight:700; line-height:14px;
+             color:var(--op); white-space:nowrap; }
+  /* header */
+  #header { position:absolute; left:18px; top:18px; display:flex;
+            align-items:center; padding:12px 22px 12px 14px; }
+  #header .kick { font-size:10px; letter-spacing:3px; color:var(--chip-sub); }
+  #header .word { font-size:21px; font-weight:600; letter-spacing:7px;
+                  margin:3px 0 5px 0; }
+  #header .counts { font-size:12px; color:var(--chip-sub); }
+  /* info panel (bottom-left, above the strip) */
+  #panel { position:absolute; left:18px; bottom:72px; width:620px;
+           max-width:36%; box-sizing:border-box; padding:24px;
+           border-radius:14px; }
+  #panel .ptitle { font-size:17px; font-weight:700; }
+  #panel .psub { font-size:12px; margin-top:6px; }
+  #panel .pop { font-size:12px; margin-top:6px; color:var(--op); }
+  #panel .pblurb { font-size:13px; line-height:22px; margin-top:12px; }
+  #panel .pstat { font-size:11px; font-weight:700; color:var(--chip-sub);
+                  line-height:15px; margin-top:3px; }
+  #panel .ptiles { position:absolute; top:24px; right:24px; display:flex; }
+  #panel .ptile { border-radius:6px; background:#fff;
+                  border:1px solid var(--chip-edge); margin-left:10px;
+                  object-fit:contain; }
+  /* next train card */
+  #nexttrain { position:absolute; top:18px; right:18px; display:flex;
+               padding:5px 7px 4px 7px; }
+  #nexttrain .accent { flex:0 0 5px; border-radius:2px; margin:1px 8px 1px 0; }
+  #nexttrain .fk { font-size:12px; color:var(--chip-sub); line-height:15px; }
+  #nexttrain .fl { font-size:16px; font-weight:700; line-height:19px; }
+  #nexttrain .fd { font-size:12px; color:var(--chip-sub); line-height:15px; }
+  /* bottom status strip */
+  #strip { position:absolute; left:18px; right:18px; bottom:16px; height:38px;
+           box-sizing:border-box; border-width:1px; border-radius:10px;
+           display:flex; align-items:center; padding:0 14px; font-size:11px;
+           overflow:hidden; }
+  #strip .leg { display:flex; align-items:center; margin-right:22px;
+                white-space:nowrap; }
+  #strip .dot { width:15px; height:15px; border-radius:50%; margin-right:7px;
+                flex:0 0 15px; }
+  #strip .ticker { color:var(--chip-sub); white-space:nowrap; overflow:hidden;
+                   text-overflow:ellipsis; margin-left:10px; flex:1 1 auto; }
+  #strip .attr { color:var(--chip-sub); white-space:nowrap; margin-left:16px; }
+  .fadeable { transition:opacity .25s linear; }
+</style></head>
+<body>
+<div id="stage">
+  <img id="bmA" class="basemap"><img id="bmB" class="basemap">
+  <canvas id="static" class="layer"></canvas>
+  <canvas id="sweep" class="layer"></canvas>
+  <canvas id="move" class="layer"></canvas>
+  <div id="chips"></div>
+  <div id="header" class="glass">
+    <div>
+      <div class="kick" id="kicker">LIVE SKY</div>
+      <div class="word" id="word">OVERHEAD</div>
+      <div class="counts" id="counts"></div>
+    </div>
+  </div>
+  <div id="panel" class="glass fadeable" style="display:none"></div>
+  <div id="nexttrain" class="glass fadeable" style="display:none"></div>
+  <div id="strip" class="glass"></div>
+</div>
+<script>
+"use strict";
+/* The layered page.
+ *
+ * Layers, bottom to top: the basemap (loaded once, swapped only
+ * on a theme change), a static overlay canvas (range rings,
+ * sector arc, runway landing-path lines, rail lines in their
+ * line colours, stations, home marker - redrawn only on a theme
+ * change), the radar sweep canvas, the moving canvas (targets),
+ * DOM labels, and the slow furniture.
+ *
+ * MOTION MODEL - the pattern two MIT prior-art projects converge
+ * on (Skylight, github.com/cpaczek/skylight; God's Eye View,
+ * motion.js / motionModel.js): render slightly in the past and
+ * interpolate between the two real fixes bracketing the render
+ * time; extrapolate from the newest fix along its reported
+ * heading/speed only for a short capped coast when a fix is
+ * late, then hold. The state refreshes every ~30 s and the poll
+ * is 2 s, so RENDER_DELAY_S is 3 s and the coast cap is one
+ * state cycle. No code was copied from either project; the
+ * algorithm is reimplemented here.
+ *
+ * TRAINS follow the kit's transit honesty rule
+ * (transit/interp.py): a train marker sits only at a reported
+ * fix or on its own line's polyline between the projections of
+ * two real fixes. The page projects each fix onto the train's
+ * polyline and interpolates the along-line distance; past the
+ * newest fix the marker holds - it never extrapolates off the
+ * track, and it never coasts a straight chord through a station
+ * dwell. As a guard, the drawn point also snaps onto the
+ * nearest segment of its own route's drawn lines when within
+ * the feed's snap radius; beyond the radius the reported
+ * position draws as-is, because a feed's published shapes can
+ * run off the real track and snapping onto a wrong shape moves
+ * the train to a wronger place than its own report.
+ *
+ * FADE - no ADS-B frontend found implements target fades; this
+ * is ours: a per-target alpha ramp in the draw loop (0.8 s in,
+ * 1.5 s out), keyed on first-seen / last-seen polls.
+ *
+ * SWEEP - phosphor persistence via destination-out compositing
+ * instead of clearing each frame (SquawkMap3D's design doc),
+ * plus a blip painted on each target as the beam crosses its
+ * bearing (the @squawk/adsbscope behaviour, MIT). The trail is
+ * deliberately slim: SWEEP_TRAIL_RAD of gradient arc and
+ * SWEEP_DECAY of per-frame fade keep the lit sector near 25
+ * degrees; a wider trail reads as one big cone from the couch.
+ *
+ * COLLISION - a priority pass in the tar1090 declutter
+ * convention, reimplemented (no GPL code): spotlight first,
+ * then cool targets by distance, then the rest by distance,
+ * trains, vessels last. Glyphs are never suppressed: every
+ * target keeps its glyph, and the pass places only the
+ * bare-text labels, reserving each glyph's footprint first.
+ *
+ * GLYPHS - the moving layer draws generated top-down glyphs
+ * (render/glyphs/, manifest at /glyphs.json) rotated to each
+ * target's heading plus the glyph's measured heading
+ * correction. Trains wear their line's colour (the feed
+ * resolves it from config transit.line_styles). Type identity
+ * beyond broad class lives in the spotlight panel (side-profile
+ * icon + full description); labels carry only the short type
+ * code as a prefix to the route's far-end place name. No route
+ * arrows.
+ */
+const POLL_MS = 2000;
+const RENDER_DELAY_S = 3;
+const EXTRAP_CAP_S = 30;
+const FADE_IN_MS = 800;
+const FADE_OUT_MS = 1500;
+const STATIC_REDRAW_MS = 5000;
+const SWEEP_PERIOD_MS = 30000;
+const SWEEP_TRAIL_RAD = 0.32; // gradient wedge arc behind the beam head
+const SWEEP_DECAY = 0.07;     // phosphor fade per frame (destination-out)
+const STALE_POLL_MS = 15000;
+let W = 1920, H = 1080;
+
+const stage = document.getElementById('stage');
+const bmImgs = [document.getElementById('bmA'), document.getElementById('bmB')];
+let bmCur = 0;
+const staticCtx = document.getElementById('static').getContext('2d');
+const sweepCtx = document.getElementById('sweep').getContext('2d');
+const moveCtx = document.getElementById('move').getContext('2d');
+const chipsEl = document.getElementById('chips');
+
+let geom = null;          // /geometry.json
+let palette = {};         // current theme palette, name -> [r,g,b]
+let themeName = null;
+let feed = null;          // last /feed.json payload
+let lastPollOk = 0;
+let targets = new Map();  // key -> target record
+let panelRect = null;     // reserved rect from geometry
+let sweepPrevAng = null;
+let lastStaticDrawMs = 0;   // last successful drawStatic
+let lastGeomTryMs = 0;      // last geometry fetch attempt
+
+function fit() {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  stage.style.transform = 'translate(' +
+    ((window.innerWidth - W * s) / 2) + 'px,' +
+    ((window.innerHeight - H * s) / 2) + 'px) scale(' + s + ')';
+}
+window.addEventListener('resize', fit);
+
+function sizeStage() {
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  for (const id of ['static', 'sweep', 'move']) {
+    const cv = document.getElementById(id);
+    cv.width = W; cv.height = H;
+  }
+  fit();
+}
+
+function rgba(c, aMul) {
+  if (!c) return 'rgba(0,0,0,0)';
+  const a = (c.length > 3 ? c[3] : 255) / 255 * (aMul == null ? 1 : aMul);
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+}
+function rgb(c) { return c ? 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')' : '#888'; }
+function pal(name) { return palette[name]; }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, ch =>
+    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+}
+
+function applyTheme(name, p) {
+  palette = p || {};
+  themeName = name;
+  const st = stage.style;
+  st.setProperty('--chip-bg', rgba(pal('CHIP_BG')));
+  st.setProperty('--chip-tx', rgb(pal('CHIP_TX')));
+  st.setProperty('--chip-sub', rgb(pal('CHIP_SUB')));
+  st.setProperty('--chip-edge', rgba(pal('CHIP_EDGE')));
+  st.setProperty('--op', rgb(pal('OP_COL')));
+  st.setProperty('--label-halo', name === 'day'
+    ? 'rgba(248,250,252,0.92)' : 'rgba(3,6,10,0.92)');
+  drawStatic();
+}
+
+/* ---------------- projection / geodesy (mirror of the server) */
+function project(lat, lon) {
+  const pr = geom.projection;
+  const scale = 256 * Math.pow(2, pr.zoom);
+  const x = (lon + 180) / 360 * scale - pr.origin_x;
+  const rad = lat * Math.PI / 180;
+  const y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2
+            * scale - pr.origin_y;
+  return [x, y];
+}
+function destPoint(lat, lon, brgDeg, distKm) {
+  const d = distKm / 6371.0, b = brgDeg * Math.PI / 180;
+  const p1 = lat * Math.PI / 180, l1 = lon * Math.PI / 180;
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d)
+             + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1),
+                             Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [p2 * 180 / Math.PI, l2 * 180 / Math.PI];
+}
+
+/* ---------------- static overlay */
+/* Faint track colour: the line's colour mixed toward the
+ * ground tone of the theme in force, so a track reads as a
+ * coloured line lying IN the map instead of a saturated route
+ * drawn ON it - clearly its line's colour, faint enough that
+ * glyphs, labels and the sweep still dominate. Ground tones
+ * are the graded basemaps' own mid-tones, sampled from this
+ * kit's grades (render/themes.py over OSM land/paper). */
+const GROUND_TONE = {day: [247, 245, 235], night: [38, 79, 96]};
+const FAINT_MIX = 0.38;   // share of ground tone in the mix
+function faintLine(col) {
+  const g = GROUND_TONE[themeName] || GROUND_TONE.night;
+  return 'rgb(' + Math.round(col[0] + (g[0] - col[0]) * FAINT_MIX)
+    + ',' + Math.round(col[1] + (g[1] - col[1]) * FAINT_MIX)
+    + ',' + Math.round(col[2] + (g[2] - col[2]) * FAINT_MIX) + ')';
+}
+
+function drawStatic() {
+  const c = staticCtx;
+  c.clearRect(0, 0, W, H);
+  if (!geom || !themeName) return;
+  lastStaticDrawMs = performance.now();
+  const hx = geom.home_px[0], hy = geom.home_px[1];
+  // rail lines in their line colours, faint, under all traffic;
+  // stations as dots
+  const rail = geom.rail || {lines: {}, stations: []};
+  const lineStyles = rail.line_styles || {};
+  for (const [route, shapes] of Object.entries(rail.lines || {})) {
+    const ls = lineStyles[route];
+    c.strokeStyle = (ls && ls.color) ? faintLine(ls.color)
+                        : rgba(pal('COL_RAIL'), 150 / 255);
+    c.lineWidth = 3;
+    c.beginPath();
+    for (const shape of shapes) {
+      shape.forEach((pt, i) => i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]));
+    }
+    c.stroke();
+  }
+  c.fillStyle = rgba(pal('STATION_COL'));
+  for (const pt of (rail.stations || [])) {
+    c.beginPath(); c.arc(pt[0], pt[1], 4, 0, 7); c.fill();
+  }
+  // range rings + labels
+  c.strokeStyle = rgba(pal('RING_COL')); c.lineWidth = 2;
+  c.fillStyle = rgba(pal('CHIP_SUB'), 200 / 255);
+  c.font = '9px Lato, sans-serif'; c.textAlign = 'center';
+  for (const ring of geom.rings) {
+    c.beginPath(); c.arc(hx, hy, ring.r, 0, 7); c.stroke();
+    c.fillText(ring.label, hx, hy + ring.r - 26);
+  }
+  // sector arc + radials
+  c.strokeStyle = rgba(pal('RING_COL')); c.lineWidth = 1;
+  for (const seg of geom.radials) {
+    c.beginPath(); c.moveTo(seg[0][0], seg[0][1]);
+    c.lineTo(seg[1][0], seg[1][1]); c.stroke();
+  }
+  c.strokeStyle = rgba(pal('ARC_COL')); c.lineWidth = 4;
+  c.beginPath();
+  geom.arc.forEach((pt, i) => i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]));
+  c.stroke();
+  // runway landing-path lines (finals)
+  c.strokeStyle = rgba(pal('FIN_COL')); c.lineWidth = 4;
+  c.fillStyle = rgba(pal('FIN_TX_COL')); c.font = '11px Lato, sans-serif';
+  c.textAlign = 'left';
+  for (const f of geom.finals) {
+    c.beginPath(); c.moveTo(f.pts[0][0], f.pts[0][1]);
+    c.lineTo(f.pts[1][0], f.pts[1][1]); c.stroke();
+    if (f.label) c.fillText(f.label, f.label_xy[0], f.label_xy[1]);
+  }
+  // home marker: nested rings around a still centre dot
+  c.strokeStyle = rgba(pal('HOME_RING_COL')); c.lineWidth = 2;
+  for (const r of [22, 15]) { c.beginPath(); c.arc(hx, hy, r, 0, 7); c.stroke(); }
+  c.fillStyle = rgba(pal('HOME_DOT_COL'));
+  c.beginPath(); c.arc(hx, hy, 6, 0, 7); c.fill();
+  c.strokeStyle = rgba(pal('HOME_RING_COL'));
+  c.beginPath(); c.arc(hx, hy, 6, 0, 7); c.stroke();
+}
+
+/* ---------------- glyphs */
+let glyphLib = null;   // /glyphs.json: {glyphs: {...}, categories: {...}}
+let glyphImgs = {};    // "<name>/<day|night>" -> Image
+fetch('/glyphs.json').then(r => r.json()).then(m => {
+  glyphLib = m.glyphs && m.categories ? m : null;
+}).catch(() => {});
+
+function glyphFor(cat) {
+  if (!glyphLib || !cat) return null;
+  const name = glyphLib.categories[cat];
+  const g = name && glyphLib.glyphs[name];
+  if (!g) return null;
+  const key = name + '/' + (themeName === 'day' ? 'day' : 'night');
+  if (!glyphImgs[key]) {
+    const im = new Image();
+    im.src = '/glyphs/' + (themeName === 'day' ? g.day : g.night);
+    glyphImgs[key] = im;
+  }
+  return {img: glyphImgs[key], glyph: g};
+}
+function fallbackCat(kind) {
+  const fb = (glyphLib && glyphLib.fallbacks) || {};
+  return fb[kind] || null;
+}
+
+function drawGlyph(c, tg, x, y, alpha) {
+  const rec = glyphFor(tg.data.glyph_cat)
+           || glyphFor(fallbackCat(tg.kind))
+           || (tg.kind === 'train' ? glyphFor('train') : null);
+  const size = tg.glyphSize;
+  if (!rec || !rec.img.complete || !rec.img.naturalWidth) return false;
+  const hd = ((tg.heading || 0)
+              + (rec.glyph.heading_correction_deg || 0)) * Math.PI / 180;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(hd);
+  c.drawImage(rec.img, -size / 2, -size / 2, size, size);
+  c.restore();
+  return true;
+}
+
+/* ---------------- motion model */
+function samplePos(tg, rt) {
+  // Returns [lat, lon] for render time rt (epoch seconds), or null.
+  const f = tg.fixes;
+  if (!f.length) return null;
+  if (rt <= f[0].t) return [f[0].lat, f[0].lon];
+  for (let i = 1; i < f.length; i++) {
+    if (rt <= f[i].t) {
+      const a = f[i - 1], b = f[i];
+      if (b.t - a.t <= 0) return [b.lat, b.lon];
+      const k = (rt - a.t) / (b.t - a.t);
+      return [a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k];
+    }
+  }
+  const last = f[f.length - 1];
+  if (tg.kind === 'train') return [last.lat, last.lon];   // never coast
+  const over = rt - last.t;
+  if (over > EXTRAP_CAP_S) return [last.lat, last.lon];
+  if (tg.heading == null || tg.speed_kt == null) return [last.lat, last.lon];
+  const distKm = tg.speed_kt * 1.852 * over / 3600;
+  return destPoint(last.lat, last.lon, tg.heading, distKm);
+}
+
+/* Train positions run along the train's own polyline: each fix
+ * projects onto it once, and the render interpolates the
+ * along-line distance between the two bracketing fixes' points.
+ * Past the newest fix the marker holds at that fix's point. */
+function projectOnto(line, x, y) {
+  let best = null;
+  for (let i = 1; i < line.length; i++) {
+    const ax = line[i - 1][0], ay = line[i - 1][1];
+    const bx = line[i][0], by = line[i][1];
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + dx * t, py = ay + dy * t;
+    const d2 = (x - px) * (x - px) + (y - py) * (y - py);
+    if (!best || d2 < best.d2) {
+      best = {x: px, y: py, seg: i - 1, t: t,
+              along: 0, d2: d2};
+    }
+  }
+  return best;
+}
+function lineLengths(line) {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) {
+    cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0],
+                                     line[i][1] - line[i - 1][1]));
+  }
+  return cum;
+}
+function pointAtAlong(line, cum, s) {
+  if (!line.length) return null;
+  if (s <= 0) return {x: line[0][0], y: line[0][1], dir: 0};
+  const total = cum[cum.length - 1];
+  if (s >= total) {
+    const n = line.length;
+    return {x: line[n - 1][0], y: line[n - 1][1],
+            dir: Math.atan2(line[n - 1][1] - line[n - 2][1],
+                            line[n - 1][0] - line[n - 2][0])};
+  }
+  let i = 1;
+  while (cum[i] < s) i++;
+  const k = (s - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+  return {x: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * k,
+          y: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * k,
+          dir: Math.atan2(line[i][1] - line[i - 1][1],
+                          line[i][0] - line[i - 1][0])};
+}
+function trainXY(tg, rt) {
+  // Returns [x, y, headingDeg|null] in frame pixels, or null.
+  const f = tg.fixes;
+  if (!f.length) return null;
+  const line = tg.data.polyline;
+  if (!line || line.length < 2) {
+    const p = samplePos(tg, rt);
+    return p ? project(p[0], p[1]).concat([tg.heading]) : null;
+  }
+  if (!tg._proj || tg._projFor !== f) {
+    const cum = lineLengths(line);
+    tg._proj = {cum: cum, pts: f.map(fx => {
+      const xy = project(fx.lat, fx.lon);
+      const pr = projectOnto(line, xy[0], xy[1]);
+      pr.along = cum[pr.seg]
+               + pr.t * Math.hypot(line[pr.seg + 1][0] - line[pr.seg][0],
+                                   line[pr.seg + 1][1] - line[pr.seg][1]);
+      pr.t = fx.t;
+      return pr;
+    })};
+    tg._projFor = f;
+  }
+  const pts = tg._proj.pts, cum = tg._proj.cum;
+  if (!pts.length) return null;
+  let a = pts[0], b = pts[pts.length - 1], k = 0;
+  if (rt <= pts[0].t) { b = a; }
+  else if (rt >= pts[pts.length - 1].t) { a = b; }
+  else {
+    for (let i = 1; i < pts.length; i++) {
+      if (rt <= pts[i].t) {
+        a = pts[i - 1]; b = pts[i];
+        k = (rt - a.t) / Math.max(1e-9, b.t - a.t);
+        break;
+      }
+    }
+  }
+  const s = a.along + (b.along - a.along) * k;
+  const p = pointAtAlong(line, cum, s);
+  if (!p) return null;
+  let hd = null;
+  if (b.along !== a.along) {
+    hd = p.dir * 180 / Math.PI + (b.along < a.along ? 180 : 0);
+    hd = ((hd % 360) + 360) % 360;
+  } else if (tg.heading != null) hd = tg.heading;
+  return [p.x, p.y, hd];
+}
+
+/* Snap: a coarse grid over the drawn lines of a train's own
+ * route, built once per geometry; the drawn point snaps to the
+ * nearest point on those segments when within the feed's
+ * radius. The grid cell is the radius, so the 3x3 cell
+ * neighbourhood always contains every segment that could be
+ * nearest - the snap is exact, not approximate. */
+const snapGrids = new Map();
+function snapGrid(route) {
+  if (snapGrids.has(route)) return snapGrids.get(route);
+  const cell = Math.max(4, Math.round(feedSnapPx()));
+  const grid = new Map();
+  const lines = (((geom || {}).rail || {}).lines || {})[route] || [];
+  for (const shape of lines) {
+    for (let i = 1; i < shape.length; i++) {
+      const ax = shape[i - 1][0], ay = shape[i - 1][1];
+      const bx = shape[i][0], by = shape[i][1];
+      const gx0 = Math.floor(Math.min(ax, bx) / cell),
+            gx1 = Math.floor(Math.max(ax, bx) / cell);
+      const gy0 = Math.floor(Math.min(ay, by) / cell),
+            gy1 = Math.floor(Math.max(ay, by) / cell);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const key = gx + ',' + gy;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push([ax, ay, bx, by]);
+        }
+      }
+    }
+  }
+  const out = {cell: cell, grid: grid, empty: !lines.length};
+  snapGrids.set(route, out);
+  return out;
+}
+function feedSnapPx() {
+  return (geom && geom.snap_px) || 8;
+}
+function snapToRail(route, x, y) {
+  if (!route || !geom) return [x, y];
+  const rec = snapGrid(route);
+  if (rec.empty) return [x, y];
+  const gx = Math.floor(x / rec.cell), gy = Math.floor(y / rec.cell);
+  let best = null, bestD2 = Infinity;
+  for (let i = gx - 1; i <= gx + 1; i++) {
+    for (let j = gy - 1; j <= gy + 1; j++) {
+      for (const seg of rec.grid.get(i + ',' + j) || []) {
+        const ax = seg[0], ay = seg[1], dx = seg[2] - ax, dy = seg[3] - ay;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const px = ax + dx * t, py = ay + dy * t;
+        const d2 = (x - px) * (x - px) + (y - py) * (y - py);
+        if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+      }
+    }
+  }
+  const r = feedSnapPx();
+  if (best && bestD2 <= r * r) return best;
+  return [x, y];
+}
+
+function targetXY(tg, rt) {
+  if (tg.kind === 'train') {
+    const p = trainXY(tg, rt);
+    if (!p) return null;
+    const snapped = snapToRail(tg.data.line, p[0], p[1]);
+    if (p[2] != null) tg.heading = p[2];
+    return snapped;
+  }
+  const p = samplePos(tg, rt);
+  return p ? project(p[0], p[1]) : null;
+}
+
+/* ---------------- reconcile: feed -> targets */
+function pushFix(tg, t, lat, lon) {
+  if (t == null || lat == null || lon == null) return;
+  const last = tg.fixes[tg.fixes.length - 1];
+  if (last && last.t === t && last.lat === lat && last.lon === lon) return;
+  tg.fixes = tg.fixes.filter(fx => fx.t > t - 120);
+  tg.fixes.push({t: t, lat: lat, lon: lon});
+  tg.fixes.sort((a, b) => a.t - b.t);
+}
+function reconcile(f) {
+  const nowMs = performance.now();
+  const genT = f.generated_epoch || (Date.now() / 1000);
+  const seen = new Set();
+  const add = (key, kind, data, fixEpoch, lat, lon) => {
+    let tg = targets.get(key);
+    if (!tg) {
+      tg = {key: key, kind: kind, fixes: [], firstSeen: nowMs,
+            goneSince: null, heading: null, speed_kt: null,
+            glyphSize: kind === 'train' ? 46 : 40};
+      targets.set(key, tg);
+    }
+    tg.data = data;
+    tg.goneSince = null;
+    pushFix(tg, fixEpoch, lat, lon);
+    if (data.prev_lat != null && data.prev_epoch != null) {
+      pushFix(tg, data.prev_epoch, data.prev_lat, data.prev_lon);
+    }
+    seen.add(key);
+  };
+  for (const a of f.aircraft || []) {
+    add('ac:' + a.hex, 'aircraft', a,
+        a.fix_epoch != null ? a.fix_epoch : genT, a.lat, a.lon);
+    const tg = targets.get('ac:' + a.hex);
+    if (a.heading_deg != null) tg.heading = a.heading_deg;
+    tg.speed_kt = a.speed_kt;
+  }
+  for (const t of f.trains || []) {
+    add('tr:' + t.id, 'train', t, t.fix_epoch, t.lat, t.lon);
+    const tg = targets.get('tr:' + t.id);
+    if (t.bearing != null) tg.heading = t.bearing;
+  }
+  for (const v of f.vessels || []) {
+    add('vs:' + v.mmsi, 'vessel', v,
+        v.fix_epoch != null ? v.fix_epoch : genT, v.lat, v.lon);
+    const tg = targets.get('vs:' + v.mmsi);
+    if (v.course_deg != null) tg.heading = v.course_deg;
+    tg.speed_kt = v.speed_kn;
+  }
+  for (const [key, tg] of targets) {
+    if (!seen.has(key) && tg.goneSince == null) tg.goneSince = nowMs;
+    if (tg.goneSince != null && nowMs - tg.goneSince > FADE_OUT_MS + 100) {
+      targets.delete(key);
+    }
+  }
+}
+function targetAlpha(tg, nowMs) {
+  let a = 1;
+  if (nowMs - tg.firstSeen < FADE_IN_MS) a = (nowMs - tg.firstSeen) / FADE_IN_MS;
+  if (tg.goneSince != null) {
+    a = Math.min(a, Math.max(0, 1 - (nowMs - tg.goneSince) / FADE_OUT_MS));
+  }
+  return a;
+}
+
+/* ---------------- radar sweep */
+function drawSweep(nowMs) {
+  const c = sweepCtx;
+  c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = 'rgba(0,0,0,' + SWEEP_DECAY + ')';
+  c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'source-over';
+  if (!geom) { sweepPrevAng = null; return; }
+  const hx = geom.home_px[0], hy = geom.home_px[1];
+  const R = Math.max(W, H) * 0.75;
+  const ang = ((nowMs % SWEEP_PERIOD_MS) / SWEEP_PERIOD_MS) * Math.PI * 2;
+  const beam = rgba(pal('ARC_COL'), 120 / 255);
+  // phosphor trail: a soft-edged gradient wedge behind the head
+  c.beginPath();
+  c.moveTo(hx, hy);
+  c.arc(hx, hy, R, ang - SWEEP_TRAIL_RAD, ang);
+  c.closePath();
+  const grad = c.createRadialGradient(hx, hy, 0, hx, hy, R);
+  grad.addColorStop(0, rgba(pal('ARC_COL'), 26 / 255));
+  grad.addColorStop(1, rgba(pal('ARC_COL'), 110 / 255));
+  c.save();
+  c.clip();
+  c.fillStyle = grad;
+  c.fillRect(hx - R, hy - R, R * 2, R * 2);
+  c.restore();
+  // beam head line
+  c.strokeStyle = beam; c.lineWidth = 2.5;
+  c.beginPath(); c.moveTo(hx, hy);
+  c.lineTo(hx + R * Math.cos(ang), hy + R * Math.sin(ang)); c.stroke();
+  // blips: paint a glow on each target as the beam crosses it
+  if (sweepPrevAng != null && feed) {
+    const rt = Date.now() / 1000 - RENDER_DELAY_S;
+    for (const tg of targets.values()) {
+      if (tg.goneSince != null) continue;
+      const xy = targetXY(tg, rt);
+      if (!xy) continue;
+      const dx = xy[0] - hx, dy = xy[1] - hy;
+      let a = Math.atan2(dy, dx);
+      if (a < 0) a += Math.PI * 2;
+      let prev = sweepPrevAng, cur = ang;
+      if (cur < prev) cur += Math.PI * 2;
+      let aa = a; if (aa < prev) aa += Math.PI * 2;
+      if (aa >= prev && aa <= cur) {
+        const r = 12 + Math.min(10, Math.hypot(dx, dy) / 60);
+        const g2 = c.createRadialGradient(xy[0], xy[1], 0, xy[0], xy[1], r);
+        g2.addColorStop(0, rgba(pal('ARC_COL'), 200 / 255));
+        g2.addColorStop(1, rgba(pal('ARC_COL'), 0));
+        c.fillStyle = g2;
+        c.beginPath(); c.arc(xy[0], xy[1], r, 0, 7); c.fill();
+      }
+    }
+  }
+  sweepPrevAng = ang;
+}
+
+/* ---------------- labels (DOM) + priority pass */
+function flowColor(flow) {
+  return pal({arr: 'COL_ARR', dep: 'COL_DEP', ovf: 'COL_OVF',
+              unk: 'COL_UNK'}[flow] || 'COL_UNK');
+}
+function labelHTML(tg) {
+  const d = tg.data;
+  if (tg.kind === 'aircraft') {
+    const type = d.type || '';
+    const far = d.flow === 'arr' ? (d.origin_name || d.origin)
+              : d.flow === 'dep' ? (d.dest_name || d.dest)
+              : (d.dest_name || d.dest || d.origin_name || d.origin);
+    const main = [type, far].filter(Boolean).join(' ') || d.callsign || d.hex;
+    const sub = d.alt_ft != null
+      ? Math.round(d.alt_ft).toLocaleString('en-US') + ' FT' : '';
+    return '<div class="t1" style="color:' + rgb(flowColor(d.flow)) + '">'
+      + esc(main) + '</div>'
+      + (sub ? '<div class="t2">' + esc(sub) + '</div>' : '');
+  }
+  if (tg.kind === 'train') {
+    const line = d.line_label || d.label || d.line || 'TRAIN';
+    return '<div class="tb" style="color:'
+      + rgb(d.line_color || pal('COL_RAIL')) + '">' + esc(line) + '</div>';
+  }
+  return '<div class="t1">' + esc(d.name || d.mmsi || '') + '</div>';
+}
+function reservedRects() {
+  const rects = [];
+  if (panelRect) rects.push(panelRect);
+  const hdr = document.getElementById('header');
+  if (hdr.offsetWidth) {
+    rects.push([18, 18, hdr.offsetWidth, hdr.offsetHeight]);
+  }
+  const nt = document.getElementById('nexttrain');
+  if (nt.style.display !== 'none' && nt.offsetWidth) {
+    rects.push([W - 18 - nt.offsetWidth, 18, nt.offsetWidth,
+                nt.offsetHeight]);
+  }
+  if (geom) rects.push([0, geom.strip.y - 6, W, H - geom.strip.y + 6]);
+  return rects;
+}
+function overlapsAny(x, y, w, h, rects) {
+  for (const r of rects) {
+    if (x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]) {
+      return true;
+    }
+  }
+  return false;
+}
+function placeLabels(nowMs, rt) {
+  if (!feed) return;
+  const spotHex = feed.panel && feed.panel.kind === 'spotlight'
+    ? feed.panel.hex : null;
+  const items = [];
+  for (const tg of targets.values()) {
+    const xy = targetXY(tg, rt);
+    if (!xy) continue;
+    const alpha = targetAlpha(tg, nowMs);
+    if (alpha <= 0) continue;
+    const hx = geom.home_px[0], hy = geom.home_px[1];
+    const dist = Math.hypot(xy[0] - hx, xy[1] - hy);
+    const d = tg.data;
+    let prio;
+    if (tg.kind === 'aircraft' && spotHex && d.hex === spotHex) prio = 0;
+    else if (tg.kind === 'aircraft' && d.cool) prio = 1;
+    else if (tg.kind === 'aircraft') prio = 2;
+    else if (tg.kind === 'train') prio = 3;
+    else prio = 4;
+    items.push({tg: tg, x: xy[0], y: xy[1], alpha: alpha,
+                prio: prio, dist: dist});
+  }
+  items.sort((a, b) => (a.prio - b.prio) || (a.dist - b.dist));
+  const reserved = reservedRects();
+  for (const it of items) {
+    reserved.push([it.x - it.tg.glyphSize / 2, it.y - it.tg.glyphSize / 2,
+                   it.tg.glyphSize, it.tg.glyphSize]);
+  }
+  const live = new Set();
+  for (const it of items) {
+    const tg = it.tg;
+    if (!tg.el) {
+      tg.el = document.createElement('div');
+      tg.el.className = 'tag';
+      chipsEl.appendChild(tg.el);
+    }
+    tg.el.innerHTML = labelHTML(tg);
+    const w = tg.el.offsetWidth || 120, h = tg.el.offsetHeight || 32;
+    const spots = [
+      [it.x + 26, it.y - 18], [it.x + 26, it.y + 4],
+      [it.x - 26 - w, it.y - 18], [it.x - 26 - w, it.y + 4],
+      [it.x - w / 2, it.y + 26], [it.x - w / 2, it.y - 26 - h],
+    ];
+    let placed = null;
+    for (const s of spots) {
+      if (s[0] < 0 || s[1] < 0 || s[0] + w > W || s[1] + h > H) continue;
+      if (!overlapsAny(s[0], s[1], w, h, reserved)) { placed = s; break; }
+    }
+    if (placed) {
+      reserved.push([placed[0], placed[1], w, h]);
+      tg.el.style.transform = 'translate(' + placed[0] + 'px,' + placed[1] + 'px)';
+      tg.el.style.opacity = it.alpha;
+      tg.el.style.display = '';
+      live.add(tg.key);
+    } else {
+      tg.el.style.display = 'none';
+    }
+  }
+  for (const tg of targets.values()) {
+    if (tg.el && !live.has(tg.key)) tg.el.style.display = 'none';
+  }
+}
+
+/* ---------------- moving canvas */
+function drawMove(nowMs) {
+  const c = moveCtx;
+  c.clearRect(0, 0, W, H);
+  if (!geom || !feed) return;
+  const rt = Date.now() / 1000 - RENDER_DELAY_S;
+  for (const tg of targets.values()) {
+    const xy = targetXY(tg, rt);
+    if (!xy) continue;
+    const alpha = targetAlpha(tg, nowMs);
+    if (alpha <= 0) continue;
+    const d = tg.data;
+    if (tg.kind === 'aircraft') {
+      const col = flowColor(d.flow);
+      c.strokeStyle = rgba(col, 230 / 255 * alpha); c.lineWidth = 1.5;
+      c.beginPath(); c.arc(xy[0], xy[1], 13, 0, 7); c.stroke();
+      c.fillStyle = rgba(col, alpha);
+      c.beginPath(); c.arc(xy[0], xy[1], 4, 0, 7); c.fill();
+      if (d.accent) {
+        c.strokeStyle = rgba(d.accent, 230 / 255 * alpha);
+        c.lineWidth = 2;
+        c.beginPath(); c.arc(xy[0], xy[1], 17, 0, 7); c.stroke();
+      }
+      if (!drawGlyph(c, tg, xy[0], xy[1], alpha)) {
+        c.fillStyle = rgba(col, alpha);
+        c.beginPath(); c.arc(xy[0], xy[1], 6, 0, 7); c.fill();
+      }
+    } else if (tg.kind === 'train') {
+      const col = d.line_color || pal('COL_RAIL');
+      c.fillStyle = rgba(col, 235 / 255 * alpha);
+      c.beginPath(); c.arc(xy[0], xy[1], 10, 0, 7); c.fill();
+      c.strokeStyle = rgba(pal('CHIP_TX'), 200 / 255 * alpha);
+      c.lineWidth = 1.5;
+      c.beginPath(); c.arc(xy[0], xy[1], 10, 0, 7); c.stroke();
+      if (!drawGlyph(c, tg, xy[0], xy[1], alpha)) {
+        c.fillStyle = rgba(pal('CHIP_TX'), alpha);
+        c.beginPath(); c.arc(xy[0], xy[1], 4, 0, 7); c.fill();
+      }
+    } else {
+      const col = pal('COL_SHIP');
+      c.fillStyle = rgba(col, 235 / 255 * alpha);
+      c.beginPath(); c.arc(xy[0], xy[1], 9, 0, 7); c.fill();
+      if (!drawGlyph(c, tg, xy[0], xy[1], alpha)) {
+        c.fillStyle = rgba(pal('CHIP_TX'), alpha);
+        c.beginPath(); c.arc(xy[0], xy[1], 3.5, 0, 7); c.fill();
+      }
+    }
+  }
+}
+
+/* ---------------- furniture (slow DOM) */
+let lastFurnitureKey = '';
+function drawFurniture(f) {
+  const key = JSON.stringify([f.panel, f.next_train, f.counts, f.ticker,
+                              f.legend, f.theme.name]);
+  if (key === lastFurnitureKey) return;
+  lastFurnitureKey = key;
+  const tz = (geom && geom.title && geom.title.tz) || 'UTC';
+  const now = new Date();
+  const clock = now.toLocaleTimeString('en-US',
+    {hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz});
+  const tzAbbr = now.toLocaleTimeString('en-US',
+    {timeZoneName: 'short', timeZone: tz}).split(' ').pop();
+  const c = f.counts || {};
+  document.getElementById('counts').textContent =
+    (c.aircraft || 0) + ' AIRCRAFT · ' + (c.trains || 0) + ' TRAINS'
+    + (c.vessels ? ' · ' + c.vessels + ' VESSELS' : '')
+    + ' · ' + clock + ' ' + tzAbbr;
+  // panel
+  const p = document.getElementById('panel');
+  const panel = f.panel;
+  if (panel) {
+    p.style.display = '';
+    if (panel.kind === 'spotlight') {
+      let tiles = '';
+      if (panel.logo_url) {
+        tiles += '<img class="ptile" width="72" height="56" src="'
+          + esc(panel.logo_url) + '">';
+      }
+      if (panel.icon_url) {
+        tiles += '<img class="ptile" width="72" height="56" src="'
+          + esc(panel.icon_url) + '">';
+      }
+      p.innerHTML =
+        (tiles ? '<div class="ptiles">' + tiles + '</div>' : '')
+        + '<div class="ptitle">' + esc(panel.title) + '</div>'
+        + (panel.sub ? '<div class="psub">' + esc(panel.sub) + '</div>' : '')
+        + (panel.op_line ? '<div class="pop">' + esc(panel.op_line) + '</div>' : '')
+        + (panel.blurb ? '<div class="pblurb">' + esc(panel.blurb) + '</div>' : '')
+        + (panel.stat_lines || []).map(s =>
+            '<div class="pstat">' + esc(s) + '</div>').join('');
+    } else {
+      p.innerHTML = '<div class="ptitle">' + esc(panel.title) + '</div>'
+        + (panel.lines || []).map(s =>
+            '<div class="pblurb">' + esc(s) + '</div>').join('');
+    }
+  } else {
+    p.style.display = 'none';
+  }
+  // next train
+  const nt = document.getElementById('nexttrain');
+  const nx = f.next_train;
+  if (nx && nx.minutes != null) {
+    nt.style.display = '';
+    const mins = nx.minutes <= 0 ? 'NOW'
+      : nx.minutes < 1 ? '<1 MIN' : Math.round(nx.minutes) + ' MIN';
+    nt.innerHTML = '<div class="accent" style="background:'
+      + rgb(nx.line_color || pal('COL_RAIL')) + '"></div><div>'
+      + '<div class="fk">NEXT TRAIN' + (nx.label ? ' · ' + esc(nx.label) : '')
+      + '</div>'
+      + '<div class="fl">' + mins + (nx.dest ? ' · ' + esc(nx.dest) : '')
+      + '</div>'
+      + (nx.line_label ? '<div class="fd">' + esc(nx.line_label) + '</div>' : '')
+      + '</div>';
+  } else {
+    nt.style.display = 'none';
+  }
+  // strip: legend + ticker + attribution
+  const strip = document.getElementById('strip');
+  strip.innerHTML =
+    (f.legend || []).map(l =>
+      '<span class="leg"><span class="dot" style="background:'
+      + rgb(l.color) + '"></span>' + esc(l.label) + '</span>').join('')
+    + '<span class="ticker">' + esc(f.ticker || '') + '</span>'
+    + '<span class="attr">' + esc(f.basemap_credit || '') + '</span>';
+}
+
+/* ---------------- polling + main loop */
+function poll() {
+  fetch('/feed.json', {cache: 'no-store'}).then(r => r.json()).then(f => {
+    feed = f;
+    lastPollOk = performance.now();
+    const t = f.theme || {};
+    if (t.name && t.name !== themeName) {
+      applyTheme(t.name, t.palette || {});
+      const nxt = bmImgs[1 - bmCur];
+      nxt.onload = () => {
+        nxt.style.opacity = 1;
+        bmImgs[bmCur].style.opacity = 0;
+        bmCur = 1 - bmCur;
+      };
+      nxt.src = f.basemap_url;
+    } else if (t.palette) {
+      palette = t.palette;
+    }
+    reconcile(f);
+    drawFurniture(f);
+  }).catch(() => {});
+}
+function loadGeometry() {
+  fetch('/geometry.json', {cache: 'no-store'}).then(r => r.json()).then(g => {
+    geom = g;
+    if (g.width && g.height && (g.width !== W || g.height !== H)) {
+      W = g.width; H = g.height;
+      sizeStage();
+    }
+    panelRect = g.panel_reserve || null;
+    if (g.title) {
+      document.getElementById('word').textContent = g.title.word;
+      document.getElementById('kicker').textContent = g.title.kicker;
+    }
+    snapGrids.clear();
+    drawStatic();
+  }).catch(() => {});
+}
+function loop(nowMs) {
+  // Static-layer self-heal: the overlay is otherwise drawn
+  // only on a theme change, and a composited kiosk canvas can
+  // lose a once-drawn layer for the life of the page (in the
+  // reference deployment the panel ran for hours with traffic
+  // live but rings, finals and tracks gone, while the same
+  // page rendered the layer fully headless). A redraw every
+  // STATIC_REDRAW_MS makes the layer self-healing whatever
+  // the mechanism, at the cost of one static pass a few times
+  // a minute; a failed geometry fetch retries on the same
+  // cadence instead of waiting for the minute reload.
+  if (nowMs - lastStaticDrawMs > STATIC_REDRAW_MS) drawStatic();
+  if (!geom && nowMs - lastGeomTryMs > STATIC_REDRAW_MS) {
+    lastGeomTryMs = nowMs;
+    loadGeometry();
+  }
+  drawSweep(nowMs);
+  drawMove(nowMs);
+  if (geom && feed) placeLabels(nowMs, Date.now() / 1000 - RENDER_DELAY_S);
+  requestAnimationFrame(loop);
+}
+sizeStage();
+loadGeometry();
+setInterval(loadGeometry, 60000);
+poll();
+setInterval(poll, POLL_MS);
+requestAnimationFrame(loop);
+</script>
+</body></html>

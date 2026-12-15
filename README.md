@@ -150,6 +150,27 @@ home's actual sunrise and sunset moved by how dark the sky
 really is, with the basemap graded to match
 (`src/render/themes.py`).
 
+## The layered page and the glyph library
+
+A surface with a real browser can run the map as a living
+page instead of baked frames: `display.layered_server` serves
+the basemap once and the traffic as data, and the page moves
+generated top-down glyphs over the ground, interpolating
+between real fixes. Trains wear their line's colour (config
+`transit.line_styles`, glyphs built by
+`render/build_line_glyphs.py` from your agency's published
+colours) and stay on their own track - interpolated along the
+line between real fixes, snapped to it, never extrapolated
+past the newest one. The night ground is the day's
+OpenStreetMap bake graded, one geography in two treatments,
+and a test pins the bake to the projection it ships with, so
+the streets and the overlays cannot drift apart. The glyph
+library (`src/render/glyphs/`) ships with a builder that cuts
+new top-down glyphs from a drawn sheet, so a vehicle class the
+set does not carry is an afternoon of drawing, not a rewrite.
+AGENT_GUIDE.md ch. 7 has the design rules;
+docs/display-targets.md has the routes.
+
 ## Requirements
 
 - Python 3.12, Pillow, and PyYAML
@@ -188,16 +209,17 @@ src/
                         context, service
   transit/              providers (JSON:API, GTFS-RT), geometry, service
   render/               basemap builder, sky map, rail map, board,
-                        text, type icons and chip logos
+                        text, type icons and chip logos, the glyph
+                        library and its line-tint builder
   display/              player, sinks, show requests, big-screen
-                        card push
+                        card push, the layered page and its feed
 examples/
   seattle-beacon-hill/  the fictional worked example, two surfaces
 scripts/
   smoke_test.py         no-network acceptance dry run for a fresh config
   privacy_scan.sh       the publish scrub (see AGENT_GUIDE.md ch. 11)
   refresh_faa_registry.sh  rebuild the local FAA registry index
-tests/                  the unit suite (154 tests)
+tests/                  the unit suite (231 tests)
 ```
 
 ## The worked example
