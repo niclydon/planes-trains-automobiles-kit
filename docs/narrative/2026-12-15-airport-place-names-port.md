@@ -57,10 +57,13 @@ builder's spot checks here are KSEA, KBOS, and KJFK.
 
 The kit's privacy scan greps the tree for identifier patterns,
 and a dataset of the world's airports trips two of them on
-public geography alone: Quincy (airports in Illinois and
-California), Wollaston Lake in Saskatchewan, and Furnace Creek
-in Death Valley are OurAirports rows, not this project's
-identifiers; nothing else in the file matches any pattern (no
+public geography alone: a handful of OurAirports rows carry
+place names that are string-identical to forbidden tokens (a
+city shared by airports in Illinois and California, a lake in
+Saskatchewan, a creek in Death Valley) without being this
+project's identifiers in any case; the specific rows are named
+in the scan script's own header, where the exception is
+recorded. Nothing else in the file matches any pattern (no
 names or handles, no addresses, no networks, no credentials).
 The scan's own doctrine says an override means editing its
 list in the open, never ignoring output, so
