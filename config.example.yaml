@@ -115,6 +115,12 @@ enrichment:
   enabled: true
   operators_file: "operators.json"
   faa_index: "faa_index.db"
+  # Tier-2 operator stories for the info panel (guide ch. 5):
+  # offline research with provenance, governed by
+  # src/flights/operator_stories.py. Copy
+  # src/flights/operator_stories.example.json here to start;
+  # a missing file simply means no stories, never an error.
+  stories_file: "operator_stories.json"
 
 # The sky context block in state.json (guide ch. 5): home-airport
 # weather, derived runway configuration, FAA NAS delay status,
@@ -131,6 +137,26 @@ display:
   sky_priority_over_rail: true
   push_interval_s: 15
   rail_push_interval_s: 5
+  # Sky-map theme (render/themes.py): "night" is the shipped
+  # dark scheme; "day" swaps in the light scheme and the
+  # paper-light basemap grade; "auto" decides per frame from
+  # home's sunrise/sunset moved by the context block's weather
+  # (a dark storm can pick night at midday; stale weather cannot
+  # move the switch). Unset keeps the dark scheme.
+  theme: night                   # night | day | auto
+  # Info panel (render/panel.py + flights/blurbs.py): add the
+  # "info-panel" layer to a surface's layers to show the
+  # spotlight/context panel at the map's top right. It draws
+  # only on surfaces at least 1100x550: below that it crowds
+  # the map it annotates.
+  # Optional LLM polish for panel blurbs: the deterministic
+  # draft is always complete without it; a configured local
+  # chat-completions endpoint may rewrite for flow, and the
+  # validator in flights/blurbs.py gates every rewrite against
+  # the dossier facts (any failure serves the draft). endpoint
+  # null = polish off, whatever enabled says.
+  polish: {enabled: false, endpoint: null, model: null,
+           timeout_s: 12, max_words: 70}
   type_icons: true               # type silhouettes in chips (ch. 7)
   logos_dir: null                # YOUR carrier marks, by ICAO prefix;
                                  # null = <data_dir>/logos if it exists.

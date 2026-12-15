@@ -107,7 +107,12 @@ home marker, no household stop names), full density at a
 14 px type floor for a 4-metre viewing distance, and its own
 framing at 33 m/px. Alerts are `none`. A screen that is
 ambient furniture does not flash cards; the alert surfaces
-are the ones people are actually looking at.
+are the ones people are actually looking at. It carries the
+`info-panel` layer: at this size the panel explains the cool
+aircraft of the moment (in the frame below, a light aircraft
+low over the sector) and falls back to the sky context block
+when nothing is cool, without naming anyone the registry
+marks as an individual.
 
 Delivery is the file sink plus the module's map server: the
 player writes `frames/big-screen.png`, the server publishes
