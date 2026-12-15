@@ -4,6 +4,28 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-15: airport place names
+
+Route display gains breadth. Full story:
+`docs/narrative/2026-12-15-airport-place-names-port.md`.
+
+- New `src/flights/airport_index.py` +
+  `src/flights/airport_index.json`: a generated index of
+  28,282 airport codes from the OurAirports dataset (public
+  domain), built by `scripts/build_airport_index.py`.
+  Display is the municipality, with a trimmed-airport-name
+  fallback; unknown codes still render bare, never guessed.
+- `opensky.airport_ref` falls back to the index when the
+  built-in major-airport table misses; the table still wins
+  where it has an entry, and its coordinates remain the only
+  ones feeding the resolver's sanity gate.
+- The display-override mechanism (`OVERRIDES`) ships empty:
+  curation is a local decision, documented in the module.
+- `scripts/privacy_scan.sh` gains a documented third
+  exception: the generated data file is excluded by name
+  (public-domain world geography trips two identifier
+  patterns on its own; see the narrative).
+
 ## 2026-12-15: the info panel, hi-res, and themes port
 
 The big screen's reading layer, ported and generalized under

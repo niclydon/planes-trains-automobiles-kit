@@ -67,7 +67,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from common.config import env_value
-from flights import airports
+from flights import airport_index, airports
 
 OPENSKY_API = "https://opensky-network.org/api"
 TOKEN_URL = ("https://auth.opensky-network.org/auth/realms/"
@@ -182,16 +182,25 @@ def _write_json_file(path, data):
 
 def airport_ref(code):
     """Display record for an airport code: enriched from the
-    built-in table when known, bare code with None fields when
-    not. A name is never invented for an unknown airport."""
+    built-in table when known, then from the generated place-name
+    index (airport_index.py) for the far larger set of codes the
+    table does not carry, and a bare code with None fields when
+    neither knows it. A name is never invented for an unknown
+    airport."""
     if not code:
         return None
     rec = airports.lookup(code)
-    if rec is None:
-        return {"icao": str(code).strip().upper(), "iata": None,
-                "name": None, "city": None}
-    return {"icao": rec["icao"], "iata": rec["iata"],
-            "name": rec["name"], "city": rec["city"]}
+    if rec is not None:
+        return {"icao": rec["icao"], "iata": rec["iata"],
+                "name": rec["name"], "city": rec["city"]}
+    idx = airport_index.lookup(code)
+    if idx is not None:
+        return {"icao": idx["icao"] or str(code).strip().upper(),
+                "iata": idx["iata"],
+                "name": idx["name"],
+                "city": airport_index.place_name(code)}
+    return {"icao": str(code).strip().upper(), "iata": None,
+            "name": None, "city": None}
 
 
 # --- the resolver ---------------------------------------------------------
