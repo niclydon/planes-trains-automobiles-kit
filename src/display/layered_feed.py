@@ -20,6 +20,13 @@ documents the page polls:
             the basemap it implies, the spotlight/context panel,
             the next-train card, the ticker, and the legend.
 
+  * Scanner alerts ride along as their own feed field: the
+    layered server reads the alert producer's file (scanner/
+    alert_producer.py), keeps only live high-severity cards,
+    and passes them in (build_feed stays pure); the page
+    renders them as cards, never merged into the panel or the
+    ticker.
+
 Design rules carried from the reference deployment:
 
   * One state, two surfaces. The feed reads the poller's state
@@ -392,7 +399,8 @@ def format_panel(entry, context, airport_label, icon_url=None,
 
 def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
                projector, theme_name, theme_why, palette,
-               basemap_url, basemap_credit, panel):
+               basemap_url, basemap_credit, panel,
+               scanner_alerts=None):
     """One feed document (see module doc). Pure: the server
     owns fetching and caching, this owns shaping."""
     now = time.time()
@@ -447,5 +455,6 @@ def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
                    "vessels": 0},
         "aircraft": aircraft, "trains": trains, "vessels": [],
         "panel": panel, "next_train": next_train,
+        "scanner_alerts": scanner_alerts or [],
         "ticker": ticker_for(state), "legend": legend,
     }

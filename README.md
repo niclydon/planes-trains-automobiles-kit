@@ -199,6 +199,9 @@ LICENSE                 MIT
 config.example.yaml     the annotated config schema; copy to config.yaml
 docs/
   feeds-and-terms.md    per-feed limits, etiquette, attribution, checks
+  scanner-api.md        the scanner family's contract: store
+                        schema, alert JSON, MCP tools, the
+                        own-receiver boundary
   display-targets.md    sink contracts and display-class notes
   honesty.md            the honesty contract, with enforcing code named
 src/
@@ -208,6 +211,10 @@ src/
                         enrichment + FAA registry index, sky
                         context, service
   transit/              providers (JSON:API, GTFS-RT), geometry, service
+  scanner/              own-receiver radio: the segment/event
+                        store, watch-dir ingest, triage, the
+                        jargon glossary, the alert producer,
+                        frame capture, the scanner MCP service
   render/               basemap builder, sky map, rail map, board,
                         text, type icons and chip logos, the glyph
                         library and its line-tint builder
@@ -219,7 +226,7 @@ scripts/
   smoke_test.py         no-network acceptance dry run for a fresh config
   privacy_scan.sh       the publish scrub (see AGENT_GUIDE.md ch. 11)
   refresh_faa_registry.sh  rebuild the local FAA registry index
-tests/                  the unit suite (231 tests)
+tests/                  the unit suite (258 tests)
 ```
 
 ## The worked example

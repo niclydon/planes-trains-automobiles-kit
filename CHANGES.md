@@ -4,6 +4,35 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-16: the scanner family
+
+Full story: `docs/narrative/2026-12-16-scanner-family.md`.
+Contract: `docs/scanner-api.md`.
+
+- New module family `src/scanner/`: the SQLite segment/event
+  store, watch-directory ingest of own-receiver per-call
+  recordings (transcription is a deployment-supplied
+  callable), deterministic triage with the two-tier local
+  watch, the ATC phraseology layer, the living jargon
+  glossary (accrual sweep, revisit rule, config-supplied seed
+  terms), the alert producer, alert-frame capture, and an MCP
+  server (`services.scanner_mcp`) exposing scanner_status,
+  scanner_feeds, scanner_talkgroups, scanner_recent,
+  scanner_events, scanner_search, scanner_context.
+- Own-receiver only, stated in the docs and enforced in the
+  config adapter: no Broadcastify Calls or OpenMHz client
+  exists in the kit, and a feed config naming a hosted kind
+  fails at load. Calls content is licensed for the
+  subscriber's own use and never shareable.
+- The layered page's scanner-alert overlay is ported now
+  that its producer exists: `/scanner-alerts.json` serves the
+  producer file (invalid output serves a valid empty state),
+  the feed carries live high-severity cards as
+  `scanner_alerts`, and the page renders them under the train
+  cards. Local-watch geography is config
+  (`scanner.triage.local_watch`); ASR stem variants ship
+  empty. Suite 258.
+
 ## 2026-12-16: route source naming
 
 Full story:
