@@ -20,9 +20,17 @@ tail numbers are skipped), identify each aircraft's operator
 (enrich.py: your curated operators file over the local FAA
 registry index), check the alert rules, build the sky context
 block (context.py: home-airport weather, derived runway
-configuration, NAS delay status, weather alerts), and write
-the data directory's state.json atomically (tmp file +
+configuration, NAS delay status, weather alerts, TFRs), and
+write the data directory's state.json atomically (tmp file +
 os.replace, so a renderer never reads a half-written file).
+
+When alerts.familiarity is enabled in the config, each alert
+also carries the pass ledger's familiarity verdict for the
+aircraft and the surfacing priority derived from it
+(flights/pass_analysis.py); consumers that surface alerts
+(frame capture, audible dings) may stand down for a "low"
+priority regular, while protected traffic (military, own-
+receiver-only, low helicopters) is never deprioritized.
 
 State file shape:
 
@@ -56,7 +64,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from common.config import load_config, home_latlon, sector_cfg
 from common.geo import bearing_deg
-from flights import adsb, context, enrich, routes
+from flights import adsb, context, enrich, pass_analysis, routes
 from flights.aircraft_types import is_helicopter, is_widebody
 from flights.sector import AlertTracker, distance_km, in_sector
 
@@ -156,9 +164,35 @@ def poll_once(cfg, tracker, data_dir):
                 track_ac["category"] = "helicopter"
             reasons = tracker.check(ac["hex"], track_ac, dist, now=now)
             if reasons:
-                state["alerts"].append({
+                alert = {
                     "hex": ac["hex"], "callsign": callsign,
-                    "reasons": reasons, "at": now})
+                    "reasons": reasons, "at": now}
+                # Familiarity scoring: the pass ledger's verdict
+                # on this tail, attached to the alert with the
+                # resulting surfacing priority. The alert is
+                # recorded identically either way - reasons
+                # intact, verdict auditable - and the consumers
+                # (frame capture, any ding) decide what a low
+                # priority means. Any failure leaves the alert
+                # unprioritized, never blocked. With no ledger
+                # configured the fields are simply absent.
+                fam_cfg = (cfg.get("alerts") or {}).get(
+                    "familiarity") or {}
+                if fam_cfg.get("enabled", False):
+                    try:
+                        ledger_path = os.path.join(
+                            data_dir,
+                            fam_cfg.get("ledger_file") or "passes.jsonl")
+                        fam = pass_analysis.familiarity(
+                            hexid=ac["hex"],
+                            registration=ac.get("registration"),
+                            now=now, path=ledger_path)
+                        alert["familiarity"] = fam
+                        alert["priority"] = pass_analysis.alert_priority(
+                            reasons, fam)
+                    except Exception:
+                        pass
+                state["alerts"].append(alert)
             kept.append(enriched)
         tracker.prune([a["hex"] for a in kept])
         kept.sort(key=lambda a: a["dist_km"])

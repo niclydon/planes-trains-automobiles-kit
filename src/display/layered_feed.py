@@ -26,6 +26,12 @@ documents the page polls:
     and passes them in (build_feed stays pure); the page
     renders them as cards, never merged into the panel or the
     ticker.
+  * The First Train card is owned here: the layered server
+    runs display/first_train.py's state machine over the same
+    vehicle list the feed rows are built from, and passes the
+    fired card in (build_feed stays pure). A baked-renderer
+    deployment can own the state file instead and have this
+    feed surface it read-only - one state file, one card.
 
 Design rules carried from the reference deployment:
 
@@ -400,7 +406,7 @@ def format_panel(entry, context, airport_label, icon_url=None,
 def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
                projector, theme_name, theme_why, palette,
                basemap_url, basemap_credit, panel,
-               scanner_alerts=None):
+               scanner_alerts=None, first_train=None):
     """One feed document (see module doc). Pure: the server
     owns fetching and caching, this owns shaping."""
     now = time.time()
@@ -456,5 +462,6 @@ def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
         "aircraft": aircraft, "trains": trains, "vessels": [],
         "panel": panel, "next_train": next_train,
         "scanner_alerts": scanner_alerts or [],
+        "first_train": first_train,
         "ticker": ticker_for(state), "legend": legend,
     }

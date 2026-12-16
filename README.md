@@ -209,7 +209,9 @@ src/
   flights/              ADS-B adapters, poller, route chain
                         (FR24/adsbdb/OpenSky), operator
                         enrichment + FAA registry index, sky
-                        context, service
+                        context (weather, runways, NAS, alerts,
+                        TFRs), the pass ledger and familiarity
+                        scoring, service
   transit/              providers (JSON:API, GTFS-RT), geometry, service
   scanner/              own-receiver radio: the segment/event
                         store, watch-dir ingest, triage, the
@@ -219,14 +221,15 @@ src/
                         text, type icons and chip logos, the glyph
                         library and its line-tint builder
   display/              player, sinks, show requests, big-screen
-                        card push, the layered page and its feed
+                        card push, the layered page and its feed,
+                        the First Train card state machine
 examples/
   seattle-beacon-hill/  the fictional worked example, two surfaces
 scripts/
   smoke_test.py         no-network acceptance dry run for a fresh config
   privacy_scan.sh       the publish scrub (see AGENT_GUIDE.md ch. 11)
   refresh_faa_registry.sh  rebuild the local FAA registry index
-tests/                  the unit suite (258 tests)
+tests/                  the unit suite (277 tests)
 ```
 
 ## The worked example

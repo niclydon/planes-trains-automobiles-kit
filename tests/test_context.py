@@ -259,3 +259,76 @@ def test_build_context_no_airport_configured(tmp_path):
                                     {"weather": 0, "nas": 0, "nws": 0}))
     assert ctx["weather"] is None
     assert "no home airport" in ctx["errors"]["weather"]
+
+
+# --- TFRs -------------------------------------------------------------
+
+TFR_ROWS = [
+    {"notam_id": "4/0001", "type": "VIP", "state": "WA",
+     "facility": "ZSE", "creation_date": "2026-12-13",
+     "description": "Seattle, WA, Friday, December 13, 2026"},
+    {"notam_id": "4/0002", "type": "HAZARDS", "state": "WA",
+     "facility": "ZSE", "creation_date": "2026-12-13",
+     "description": "Renton, WA - firefighting operations"},
+    {"notam_id": "4/0003", "type": "VIP", "state": "OR",
+     "facility": "ZSE", "creation_date": "2026-12-13",
+     "description": "Seattle, WA, Friday, December 13, 2026"},
+    {"notam_id": "4/0004", "type": "SECURITY", "state": "WA",
+     "facility": "ZSE", "creation_date": "2026-12-13",
+     "description": "  WA, Wednesday, December 11, 2026 statewide"},
+    {"notam_id": "4/0005", "type": "VIP", "state": "WA",
+     "facility": "ZSE", "creation_date": "2026-12-13",
+     "description": "Spokane, WA, Friday, December 13, 2026"},
+]
+
+TFR_CFG = {"home": {"lat": 47.5, "lon": -122.3},
+           "airports": {"home_airport": "KZZZ", "runways": RUNWAYS},
+           "context": {"tfr": {"state": "WA",
+                               "places": ["Seattle", "Renton"]}}}
+
+
+def test_tfr_parse_filters_by_state_and_place():
+    out = context.parse_tfr_list(TFR_ROWS, "WA", {"seattle", "renton"})
+    assert [t["notam_id"] for t in out] == ["4/0001", "4/0002"]
+    assert out[0]["place"] == "Seattle" and out[0]["type"] == "VIP"
+
+
+def test_tfr_statewide_notice_is_not_a_place():
+    assert context._tfr_place("  WA, Wednesday, ...", {"seattle"}) is None
+    assert context._tfr_place("", {"seattle"}) is None
+    assert context._tfr_place(None, {"seattle"}) is None
+
+
+def test_build_context_with_tfr(tmp_path):
+    calls = {"weather": 0, "nas": 0, "nws": 0}
+    f = _fetchers(calls)
+    f["tfr"] = lambda: TFR_ROWS
+    ctx = context.build_context(TFR_CFG, str(tmp_path), now=1000.0,
+                                fetchers=f)
+    assert ctx["errors"] == {}
+    assert ctx["tfr"]["active_total"] == 5
+    assert [t["place"] for t in ctx["tfr"]["tfrs"]] == ["Seattle",
+                                                        "Renton"]
+    assert ctx["tfr"]["stale"] is False
+    assert ctx["fetched_at"]["tfr"] == 1000.0
+
+
+def test_build_context_tfr_unconfigured_is_silent(tmp_path):
+    calls = {"weather": 0, "nas": 0, "nws": 0}
+    ctx = context.build_context(CFG, str(tmp_path), now=1000.0,
+                                fetchers=_fetchers(calls))
+    assert ctx["tfr"] is None
+    assert "tfr" not in ctx["errors"]
+
+
+def test_build_context_tfr_failure_isolated(tmp_path):
+    def boom():
+        raise RuntimeError("tfr down")
+
+    f = _fetchers({"weather": 0, "nas": 0, "nws": 0})
+    f["tfr"] = boom
+    ctx = context.build_context(TFR_CFG, str(tmp_path), now=1000.0,
+                                fetchers=f)
+    assert ctx["tfr"] is None
+    assert "tfr down" in ctx["errors"]["tfr"]
+    assert ctx["weather"] is not None

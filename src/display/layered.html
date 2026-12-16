@@ -63,6 +63,12 @@
                line-height:14px; }
   .scard .ss { font-size:14px; font-weight:700; line-height:17px; }
   .scard .se { font-size:12px; color:var(--chip-sub); line-height:15px; }
+  #firsttrain { position:absolute; top:96px; right:18px; display:flex;
+                box-sizing:border-box; border-width:1px; border-radius:10px;
+                padding:9px 12px; }
+  #firsttrain .fk { font-size:12px; color:var(--chip-sub); line-height:15px; }
+  #firsttrain .fl { font-size:16px; font-weight:700; line-height:19px; }
+  #firsttrain .fd { font-size:12px; color:var(--chip-sub); line-height:15px; }
   /* bottom status strip */
   #strip { position:absolute; left:18px; right:18px; bottom:16px; height:38px;
            box-sizing:border-box; border-width:1px; border-radius:10px;
@@ -94,6 +100,7 @@
   <div id="panel" class="glass fadeable" style="display:none"></div>
   <div id="nexttrain" class="glass fadeable" style="display:none"></div>
   <div id="scanneralerts"></div>
+  <div id="firsttrain" class="glass fadeable" style="display:none"></div>
   <div id="strip" class="glass"></div>
 </div>
 <script>
@@ -849,7 +856,7 @@ function drawMove(nowMs) {
 /* ---------------- furniture (slow DOM) */
 let lastFurnitureKey = '';
 function drawFurniture(f) {
-  const key = JSON.stringify([f.panel, f.next_train, f.scanner_alerts,
+  const key = JSON.stringify([f.panel, f.next_train, f.first_train, f.scanner_alerts,
                               f.counts, f.ticker,
                               f.legend, f.theme.name]);
   if (key === lastFurnitureKey) return;
@@ -927,6 +934,21 @@ function drawFurniture(f) {
     + '<div class="ss">' + esc(a.summary || '') + '</div>'
     + (a.excerpt ? '<div class="se">' + esc(a.excerpt) + '</div>' : '')
     + '</div>').join('');
+  // first train: the day's first movement, once, after the
+  // overnight zero stretch (feed field owned by the server's
+  // state machine; the page only draws what fired).
+  const ftel = document.getElementById('firsttrain');
+  const ft = f.first_train;
+  if (ft && ft.line) {
+    ftel.style.display = '';
+    ftel.innerHTML = '<div><div class="fk">FIRST TRAIN</div>'
+      + '<div class="fl">' + esc(ft.line) + '</div>'
+      + '<div class="fd">'
+      + (ft.dest ? 'TO ' + esc(ft.dest) + ' · ' : '') + esc(ft.time || '')
+      + '</div></div>';
+  } else {
+    ftel.style.display = 'none';
+  }
   // strip: legend + ticker + attribution
   const strip = document.getElementById('strip');
   strip.innerHTML =
