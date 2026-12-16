@@ -4,6 +4,33 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-16: TFRs, familiarity scoring, the First Train card
+
+Full story:
+`docs/narrative/2026-12-16-sky-ports-tfr-familiarity-first-train.md`.
+
+- Context block gains TFRs (`flights/context.py`): the FAA's
+  active TFR list, resolved to the sector by place name
+  against your configured home state and sector places
+  (`context.tfr`), cached and stale-labelled like the other
+  sources; the panel's context lines render up to two. The
+  locality is opt-in - no `tfr` config, no TFR entry.
+- Pass ledger + familiarity (`flights/pass_ledger.py`,
+  `flights/pass_analysis.py`): the append-only JSONL pass
+  contract, today's repeat visitors / closest passes on your
+  home timezone's day, and alert-path familiarity scoring
+  (7-day verdict; protected / high / normal / low priority;
+  military, own-receiver-only, and low helicopters never
+  deprioritized). The poller attaches verdict + priority to
+  state alerts when `alerts.familiarity` is enabled.
+- First Train card (`display/first_train.py`): a
+  self-contained state machine - the day's first train after
+  a 90-minute zero stretch fires one card for 30 minutes,
+  naming the train nearest home. The layered server owns the
+  state file and carries the card as the feed's
+  `first_train` field; the page draws it under the
+  next-train card. Suite 253.
+
 ## 2026-12-16: route source naming
 
 Full story:

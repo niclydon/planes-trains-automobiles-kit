@@ -272,6 +272,35 @@ class LayeredService:
         return layered_feed.build_geometry(
             self.cfg, self.surface, projector, self.rail_geometry())
 
+    def first_train(self, vehicles):
+        """Run the First Train state machine over this cycle's
+        vehicles (display/first_train.py). The layered server
+        owns the state file in the data directory; the card is
+        a feed field, so the page draws exactly what fired.
+        Disabled by display.first_train.enabled: false. Any
+        failure returns None: the card never breaks the feed."""
+        try:
+            ft_cfg = (self.cfg.get("display") or {}).get(
+                "first_train") or {}
+            if not ft_cfg.get("enabled", True):
+                return None
+            if not hasattr(self, "_ft_tracker"):
+                from display.first_train import FirstTrainTracker
+                state_path = os.path.join(
+                    self.data_dir,
+                    ft_cfg.get("state_file") or "first_train.json")
+                self._ft_tracker = FirstTrainTracker(
+                    state_path, home_latlon(self.cfg),
+                    tz_name=(self.cfg.get("home") or {}).get(
+                        "timezone") or "UTC",
+                    min_zero_s=ft_cfg.get("min_zero_s", 90 * 60),
+                    show_s=ft_cfg.get("show_s", 30 * 60),
+                    log_fn=_log)
+            return self._ft_tracker.update(vehicles)
+        except Exception as e:
+            _log("first train failed, feed ships without it: %s" % e)
+            return None
+
     def feed_doc(self):
         state = self.read_state()
         _img, projector = self.basemap()
@@ -279,12 +308,14 @@ class LayeredService:
         from render.themes import themed_palette
         palette = layered_feed.page_palette(
             themed_palette(self.surface, theme_name))
+        vehicles = self.vehicles()
         return layered_feed.build_feed(
-            self.cfg, self.surface, state, self.vehicles(),
+            self.cfg, self.surface, state, vehicles,
             self.board(), self.rail_geometry(), projector,
             theme_name, why, palette,
             "/basemap-%s.png" % theme_name, layered_feed.OSM_CREDIT,
-            self.panel(state))
+            self.panel(state),
+            first_train=self.first_train(vehicles))
 
 
 def make_handler(svc):
