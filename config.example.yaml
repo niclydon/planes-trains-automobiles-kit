@@ -212,7 +212,72 @@ services:
   # The layered page's server (guide ch. 7): serves the living
   # page - basemap, glyphs, feed and geometry - for one surface.
   layered: {host: "127.0.0.1", port: 8079}
+  scanner_mcp: {host: "127.0.0.1", port: 8080}
   secret_env: OVERHEAD_MCP_SECRET   # shared-secret env var name
+
+# Scanner family (src/scanner/, docs/scanner-api.md):
+# own-receiver radio - watch directories of per-call
+# recordings from YOUR receivers, transcribed by a backend you
+# supply, triaged into events, surfaced on the layered page
+# and through the scanner MCP tools. There is no hosted-stream
+# or calls-API source in the kit, by design (see the docs).
+scanner:
+  enabled: true
+  store_file: "scanner.db"         # in paths.data_dir
+  glossary_file: "glossary.db"     # ditto
+  alerts_out: "scanner-alerts.json"  # the producer's output,
+                                     # read by the layered page
+  atc_feed_id: "atc-tower"         # the feed carrying ATC, if
+                                   # you record it; its
+                                   # emergencies surface as cards
+  catalog_file: null               # optional incident catalog
+                                   # db (thread_map) for the
+                                   # alert producer
+  feeds:
+    # A trunk-recorder / SDR file drop: one audio file per
+    # call plus an optional JSON sidecar (talkgroup,
+    # start_time). Paths are relative to paths.data_dir.
+    - id: "county-fire"
+      name: "County Fire"
+      kind: "watch_dir"
+      path: "feeds/county-fire"
+      enabled: true
+      # Only these triage kinds may become display cards on
+      # this feed; omit the list for every popup kind.
+      alert_kinds: ["working_fire", "structure_fire",
+                    "medevac"]
+    - id: "atc-tower"
+      name: "Tower"
+      kind: "watch_dir"
+      path: "feeds/atc-tower"
+      enabled: true
+  triage:
+    # Add or extend event kinds: kind -> [regex, ...].
+    extra_rules: {}
+    # ASR garbles place names in deployment-specific ways;
+    # canonical place -> the mangled stems your transcriber
+    # produces for it. Ships empty: this is local knowledge.
+    stem_variants: {}
+    # The local watch: tier-1 places fire a local_watch event
+    # on any mention; tier-2 places need an incident context
+    # word in the same segment. Example geography is Seattle.
+    local_watch:
+      tier1: ["Beacon Hill", "Rainier Avenue"]
+      tier2: ["King Street Station"]
+      context_words: ["fire", "crash", "rescue", "alarm",
+                      "smoke", "injury"]
+  glossary:
+    # Feeds whose transcripts are not public-safety jargon
+    # stay out of glossary accrual.
+    excluded_feeds: ["atc-tower"]
+    # Operator seed terms (your own corpus findings, recorded
+    # with their basis like any evaluation). Example shape:
+    seed_terms: []
+      # - term: "Code 12"
+      #   meaning: "What your corpus shows it means."
+      #   basis: "corpus-inferred"
+      #   confidence: 0.6
+      #   reasoning: "Where the reading came from."
 
 paths:
   data_dir: "data"               # state, caches, basemaps live here

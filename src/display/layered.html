@@ -53,6 +53,16 @@
   #nexttrain .fk { font-size:12px; color:var(--chip-sub); line-height:15px; }
   #nexttrain .fl { font-size:16px; font-weight:700; line-height:19px; }
   #nexttrain .fd { font-size:12px; color:var(--chip-sub); line-height:15px; }
+  #scanneralerts { position:absolute; top:96px; right:18px; width:300px;
+                   display:flex; flex-direction:column; gap:8px; }
+  .scard { box-sizing:border-box; border:1px solid var(--line);
+           border-left:4px solid #d33; border-radius:10px;
+           background:var(--glass); backdrop-filter:blur(6px);
+           padding:8px 11px; color:var(--ink); }
+  .scard .sk { font-size:11px; letter-spacing:.12em; color:#e66;
+               line-height:14px; }
+  .scard .ss { font-size:14px; font-weight:700; line-height:17px; }
+  .scard .se { font-size:12px; color:var(--chip-sub); line-height:15px; }
   #firsttrain { position:absolute; top:96px; right:18px; display:flex;
                 box-sizing:border-box; border-width:1px; border-radius:10px;
                 padding:9px 12px; }
@@ -89,6 +99,7 @@
   </div>
   <div id="panel" class="glass fadeable" style="display:none"></div>
   <div id="nexttrain" class="glass fadeable" style="display:none"></div>
+  <div id="scanneralerts"></div>
   <div id="firsttrain" class="glass fadeable" style="display:none"></div>
   <div id="strip" class="glass"></div>
 </div>
@@ -845,7 +856,7 @@ function drawMove(nowMs) {
 /* ---------------- furniture (slow DOM) */
 let lastFurnitureKey = '';
 function drawFurniture(f) {
-  const key = JSON.stringify([f.panel, f.next_train, f.first_train,
+  const key = JSON.stringify([f.panel, f.next_train, f.first_train, f.scanner_alerts,
                               f.counts, f.ticker,
                               f.legend, f.theme.name]);
   if (key === lastFurnitureKey) return;
@@ -910,6 +921,19 @@ function drawFurniture(f) {
   } else {
     nt.style.display = 'none';
   }
+  // scanner alerts: high-severity cards from the alert
+  // producer, stacked under the train cards. The feed field
+  // is already filtered to live severity=="high" cards by
+  // the server; the page renders exactly what it is given.
+  const sael = document.getElementById('scanneralerts');
+  const cards = (f.scanner_alerts || []).slice(0, 3);
+  sael.innerHTML = cards.map(a =>
+    '<div class="scard"><div class="sk">'
+    + esc((a.kind || 'alert').replace(/_/g, ' ').toUpperCase())
+    + (a.talkgroup ? ' · ' + esc(a.talkgroup) : '') + '</div>'
+    + '<div class="ss">' + esc(a.summary || '') + '</div>'
+    + (a.excerpt ? '<div class="se">' + esc(a.excerpt) + '</div>' : '')
+    + '</div>').join('');
   // first train: the day's first movement, once, after the
   // overnight zero stretch (feed field owned by the server's
   // state machine; the page only draws what fired).

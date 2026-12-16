@@ -272,6 +272,44 @@ class LayeredService:
         return layered_feed.build_geometry(
             self.cfg, self.surface, projector, self.rail_geometry())
 
+    def scanner_alerts_doc(self):
+        """The producer's alert file, validated: the document
+        /scanner-alerts.json serves verbatim when it parses,
+        and a valid empty state when it does not (missing,
+        torn, or wrong-shaped producer output must never break
+        the display)."""
+        empty = {"updated": time.time(), "alerts": []}
+        try:
+            from scanner import config as scanner_config
+            path = scanner_config.alerts_out_path(self.cfg)
+            with open(path) as f:
+                doc = json.load(f)
+            if not isinstance(doc, dict) \
+                    or not isinstance(doc.get("alerts"), list):
+                return empty
+            return doc
+        except Exception:
+            return empty
+
+    def scanner_alerts(self):
+        """Live high-severity cards for the feed: the overlay
+        shows severity == "high" only, and a card whose expiry
+        has passed is already gone from the display even if
+        the producer has not rewritten the file yet."""
+        now = time.time()
+        out = []
+        for a in self.scanner_alerts_doc().get("alerts") or []:
+            if not isinstance(a, dict):
+                continue
+            if a.get("severity") != "high":
+                continue
+            try:
+                if float(a.get("expires") or 0) <= now:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            out.append(a)
+        return out
     def first_train(self, vehicles):
         """Run the First Train state machine over this cycle's
         vehicles (display/first_train.py). The layered server
@@ -315,6 +353,7 @@ class LayeredService:
             theme_name, why, palette,
             "/basemap-%s.png" % theme_name, layered_feed.OSM_CREDIT,
             self.panel(state),
+            scanner_alerts=self.scanner_alerts(),
             first_train=self.first_train(vehicles))
 
 
@@ -335,6 +374,8 @@ def make_handler(svc):
                     self._send(200, "text/html; charset=utf-8", page)
                 elif path == "/feed.json":
                     self._json(svc.feed_doc())
+                elif path == "/scanner-alerts.json":
+                    self._json(svc.scanner_alerts_doc())
                 elif path == "/geometry.json":
                     self._json(svc.geometry_doc())
                 elif path in ("/basemap-day.png", "/basemap-night.png"):
