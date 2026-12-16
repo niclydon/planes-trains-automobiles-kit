@@ -26,9 +26,18 @@ first:
      step that spends a budget.
 
 A route is returned only when a source actually reported it.
-Every step failing means {"origin": None, "dest": None}:
-unknown, drawn as unknown, never filled in from schedules,
-direction of travel, or hope. See docs/honesty.md rule 3.
+Every step failing means {"origin": None, "dest": None,
+"source": None}: unknown, drawn as unknown, never filled in
+from schedules, direction of travel, or hope. See
+docs/honesty.md rule 3.
+
+Every returned route also carries "source": the name of the
+step that produced it ("fr24", "adsbdb", or "opensky"), kept
+through the chain's caches, so a state file can name the
+actual source per resolution instead of a fixed label for the
+whole chain. (Ported from the reference deployment, where a
+hardcoded route-source string survived a source change and
+made two reviews conclude the new source was never wired.)
 """
 import json
 import os
@@ -39,7 +48,7 @@ from flights import adsbdb, fr24, opensky
 CALLSIGN_CACHE_TTL_S = 7 * 24 * 3600
 HEX_CACHE_TTL_S = 45 * 60
 NULL_HEX_TTL_S = 10 * 60
-UNKNOWN_ROUTE = {"origin": None, "dest": None}
+UNKNOWN_ROUTE = {"origin": None, "dest": None, "source": None}
 
 
 class RouteChain:
@@ -77,6 +86,15 @@ class RouteChain:
             pass
 
     @staticmethod
+    def _with_source(route):
+        """A cached route, normalised to always carry its
+        source (caches written before source naming have none:
+        None, honestly unknown provenance)."""
+        out = dict(route or {})
+        out.setdefault("source", None)
+        return out
+
+    @staticmethod
     def _route_from_codes(origin_code, dest_code):
         if not origin_code and not dest_code:
             return None
@@ -88,8 +106,9 @@ class RouteChain:
     def resolve(self, callsign, hex_id, ac_lat, ac_lon, cfg,
                 home=None, radius_km=30.0, now=None):
         """Resolve a route. Always returns {"origin": <airport
-        ref or None>, "dest": <...>}; unknown is None, never a
-        guess. Never raises."""
+        ref or None>, "dest": <...>, "source": <"fr24" /
+        "adsbdb" / "opensky" or None>}; unknown is None, never
+        a guess. Never raises."""
         now = time.time() if now is None else now
         cs = (callsign or "").strip().upper() or None
         hex_id = (hex_id or "").strip().lower() or None
@@ -105,7 +124,7 @@ class RouteChain:
             hit = cs_cache.get(cs)
             if hit and now - hit.get("resolved_at", 0) \
                     < CALLSIGN_CACHE_TTL_S:
-                return hit["route"]
+                return self._with_source(hit["route"])
         if hex_id:
             hit = hex_cache.get(hex_id)
             if hit:
@@ -114,7 +133,7 @@ class RouteChain:
                 if age < HEX_CACHE_TTL_S and (
                         route.get("origin") or route.get("dest")
                         or age < NULL_HEX_TTL_S):
-                    return route
+                    return self._with_source(route)
 
         route = None
         # 3. FR24 live positions, by hex.
@@ -122,6 +141,8 @@ class RouteChain:
             o, d = self.fr24.resolve(hex_id, cfg, home, radius_km,
                                      now)
             route = self._route_from_codes(o, d)
+            if route is not None:
+                route["source"] = "fr24"
         # 4. adsbdb schedule lookup, by callsign.
         if route is None and cs:
             if ((cfg.get("feeds") or {}).get("adsbdb")
@@ -129,6 +150,8 @@ class RouteChain:
                 o, d = adsbdb.resolve_callsign(
                     cs, transport=self.transport)
                 route = self._route_from_codes(o, d)
+                if route is not None:
+                    route["source"] = "adsbdb"
         # 5. OpenSky, with its own caches, gate, and budget.
         if route is None:
             route = opensky.resolve_route(
@@ -136,6 +159,9 @@ class RouteChain:
                 now=now, transport=self.transport)
             if not (route.get("origin") or route.get("dest")):
                 route = None
+            else:
+                route = dict(route)
+                route["source"] = "opensky"
 
         if route is not None:
             if hex_id:

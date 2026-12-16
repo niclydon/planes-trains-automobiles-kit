@@ -4,6 +4,20 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-16: route source naming
+
+Full story:
+`docs/narrative/2026-12-16-route-source-naming-port.md`.
+
+- Every route the chain returns now carries `source` - the
+  step that produced it (`fr24`, `adsbdb`, or `opensky`;
+  None when unknown) - and the stamp survives the chain
+  caches instead of degrading to a generic cache hit.
+- Poller state files gain `route_sources_used` (per-source
+  counts for the aircraft in that state) and a `route_source`
+  summary built from those counts, replacing any fixed
+  chain label. Suite 234.
+
 ## 2026-12-15: the layered display, the glyph library, line-coloured trains
 
 Full story:

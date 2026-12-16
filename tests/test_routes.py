@@ -147,7 +147,7 @@ def test_tail_number_never_asked(tmp_path, monkeypatch):
     t = FakeTransport()
     route = _chain(tmp_path, t).resolve(
         "N12345", HEX, AC_LAT, AC_LON, CFG, home=HOME, now=NOW)
-    assert route == {"origin": None, "dest": None}
+    assert route == {"origin": None, "dest": None, "source": None}
     assert t.calls == []
 
 
@@ -171,7 +171,7 @@ def test_all_sources_missing_is_unknown(tmp_path, monkeypatch):
     t = FakeTransport()
     route = _chain(tmp_path, t).resolve(
         "ASA999", HEX, AC_LAT, AC_LON, CFG, home=HOME, now=NOW)
-    assert route == {"origin": None, "dest": None}
+    assert route == {"origin": None, "dest": None, "source": None}
     # ... and the null is cached briefly: a re-ask inside the
     # window costs no new network.
     calls = len(t.calls)
@@ -198,3 +198,43 @@ def test_adsbdb_callsign_shape():
             "origin": {"icao_code": "KSEA"},
             "destination": {"icao_code": "KPDX"}}}}) == ("KSEA", "KPDX")
     assert adsbdb.parse_flightroute({}) == (None, None)
+
+
+def test_source_names_the_producing_step(tmp_path, monkeypatch):
+    monkeypatch.setenv("FR24_TEST_TOKEN", "test-token")
+    t = FakeTransport(
+        fr24_rows=[{"hex": HEX, "orig_icao": "KSEA",
+                    "dest_icao": "KPDX"}],
+        adsbdb_route=("KSEA", "KGEG"),
+        opensky_flights=[_os_flight("KSEA", "KBOI")])
+    route = _chain(tmp_path, t).resolve(
+        "ASA999", HEX, AC_LAT, AC_LON, CFG, home=HOME, now=NOW)
+    assert route["source"] == "fr24"
+
+
+def test_source_adsbdb_and_opensky(tmp_path, monkeypatch):
+    monkeypatch.setenv("FR24_TEST_TOKEN", "test-token")
+    t = FakeTransport(adsbdb_route=("KSEA", "KGEG"),
+                      opensky_flights=[_os_flight("KSEA", "KBOI")])
+    route = _chain(tmp_path, t).resolve(
+        "ASA999", HEX, AC_LAT, AC_LON, CFG, home=HOME, now=NOW)
+    assert route["source"] == "adsbdb"
+    t2 = FakeTransport(opensky_flights=[_os_flight("KSEA", "KPDX")])
+    route2 = _chain(tmp_path / "second", t2).resolve(
+        "ASA999", HEX, AC_LAT, AC_LON, CFG, home=HOME, now=NOW)
+    assert route2["source"] == "opensky"
+
+
+def test_source_survives_the_chain_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("FR24_TEST_TOKEN", "test-token")
+    t = FakeTransport(
+        fr24_rows=[{"hex": HEX, "orig_icao": "KSEA",
+                    "dest_icao": "KPDX"}])
+    chain = _chain(tmp_path, t)
+    chain.resolve("ASA999", HEX, AC_LAT, AC_LON, CFG, home=HOME,
+                  now=NOW)
+    calls = len(t.calls)
+    again = chain.resolve("ASA999", HEX, AC_LAT, AC_LON, CFG,
+                          home=HOME, now=NOW + 3600)
+    assert again["source"] == "fr24"     # not a generic "cache"
+    assert len(t.calls) == calls

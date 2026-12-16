@@ -27,14 +27,20 @@ os.replace, so a renderer never reads a half-written file).
 State file shape:
 
     {generated_at, home: {lat, lon}, sector, feed_status,
-     stale, aircraft: [...], alerts: [...], context: {...}}
+     stale, aircraft: [...], alerts: [...], context: {...},
+     route_source, route_sources_used}
 
 Each aircraft is the normalized ADS-B record plus dist_km,
 bearing_deg, fix_time (epoch of the fetch that produced the
-position), is_widebody, is_helicopter, route ({origin, dest},
-each an airport record or None), and operator_display /
-operator_role (the enrichment result, or None when nothing is
-known about the operator).
+position), is_widebody, is_helicopter, route ({origin, dest,
+source}, each airport an airport record or None, source the
+name of the chain step that produced the route or None), and
+operator_display / operator_role (the enrichment result, or
+None when nothing is known about the operator). The state's
+route_source summarises the chain and the sources present in
+that state; route_sources_used counts them per source, so a
+review can verify from the state file which source actually
+resolved the traffic in it.
 
 When the feed fails the state file is still written, with
 feed_status.ok false, the error text, an empty aircraft list,
@@ -131,7 +137,8 @@ def poll_once(cfg, tracker, data_dir):
                     cfg, data_dir, home=home,
                     radius_km=sector["max_distance_km"])
             else:
-                enriched["route"] = {"origin": None, "dest": None}
+                enriched["route"] = {"origin": None, "dest": None,
+                                     "source": None}
             enricher = _enricher_for(cfg, data_dir)
             ident = enricher.enrich(
                 registration=ac.get("registration"),
@@ -156,6 +163,17 @@ def poll_once(cfg, tracker, data_dir):
         tracker.prune([a["hex"] for a in kept])
         kept.sort(key=lambda a: a["dist_km"])
         state["aircraft"] = kept
+        _route_counts = {}
+        for _a in kept:
+            _st = (_a.get("route") or {}).get("source") or "unknown"
+            _route_counts[_st] = _route_counts.get(_st, 0) + 1
+        state["route_sources_used"] = _route_counts
+        state["route_source"] = (
+            "fr24 live positions (primary), then adsbdb, then "
+            "opensky (fallback); this state: "
+            + (", ".join("%s=%d" % (_k, _route_counts[_k])
+                         for _k in sorted(_route_counts))
+               or "no aircraft"))
     # The context block describes the airport and the weather,
     # not the feed, so it is built on down cycles too. It never
     # raises by design; the guard here is belt and braces so a
