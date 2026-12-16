@@ -61,6 +61,16 @@ alerts:
   within_km: 2.0                 # null disables the rule
   below_ft: 3000                 # null disables; near an airport this pops often
   helicopters: true
+  # Familiarity scoring (flights/pass_analysis.py): when
+  # enabled, each alert carries the pass ledger's verdict for
+  # the aircraft (first_seen / known / regular over a 7-day
+  # window) and a surfacing priority (protected / high /
+  # normal / low). The ledger is the JSONL pass file in the
+  # data directory (flights/pass_ledger.py documents the
+  # record shape); a deployment that closes passes into it
+  # gets deprioritized regulars, a deployment without one can
+  # leave this off - alerts then carry no verdict at all.
+  familiarity: {enabled: false, ledger_file: "passes.jsonl"}
 
 feeds:
   adsb:
@@ -140,6 +150,17 @@ context:
   station: null
   nas_airport: null
   alerts_point: null
+  # TFRs (temporary flight restrictions): the FAA's active
+  # list carries no geometry, so sector relevance is resolved
+  # by place name: a TFR counts when its state matches and its
+  # description names one of your sector places. List the
+  # towns/neighbourhoods inside your sector (the example's
+  # Seattle places below); leave the whole block out and the
+  # context block simply has no TFR entry.
+  tfr:
+    state: "WA"
+    places: ["Seattle", "Beacon Hill", "SeaTac", "Renton",
+             "Tukwila", "Burien"]
 
 display:
   sky_priority_over_rail: true
@@ -169,6 +190,12 @@ display:
   # header; train_snap_m is the radius inside which a train's
   # drawn point snaps onto its own line's drawn track.
   layered: {title: "OVERHEAD", kicker: "LIVE SKY", train_snap_m: 250}
+  # First Train card (display/first_train.py): the day's first
+  # train movement after a zero-train stretch of at least
+  # min_zero_s fires one card that shows for show_s. The
+  # layered server owns the state file in the data directory.
+  first_train: {enabled: true, state_file: "first_train.json",
+                min_zero_s: 5400, show_s: 1800}
   type_icons: true               # type silhouettes in chips (ch. 7)
   logos_dir: null                # YOUR carrier marks, by ICAO prefix;
                                  # null = <data_dir>/logos if it exists.

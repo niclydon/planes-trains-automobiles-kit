@@ -766,4 +766,10 @@ def context_lines(context, airport_label=None):
             if alert.get("expires"):
                 s += " until " + str(alert["expires"])[5:16].replace("T", " ")
             lines.append(s)
+    tfr = context.get("tfr") or {}
+    for t in (tfr.get("tfrs") or [])[:2]:
+        if t.get("type") and t.get("place"):
+            lines.append("TFR: %s - %s, %s" % (
+                t["type"], t["place"], t.get("state") or "")
+                + (" (stale)" if tfr.get("stale") else ""))
     return lines

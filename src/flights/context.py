@@ -31,6 +31,12 @@ Sources (all free, no key):
               (US only; the National Weather Service API asks
               for a descriptive User-Agent, which this module
               sends).
+  TFR list    https://tfr.faa.gov/tfrapi/exportTfrList
+              (the FAA TFR API's full active list; summary rows
+              only - notam id, type, facility, state, description,
+              creation date, and NO geometry; there is no detail
+              endpoint. Sector relevance is therefore resolved
+              by place name, see parse_tfr_list)
 
 The runway configuration is a wind-geometry HEURISTIC over the
 runway table in your config (airports.runways): every end is
@@ -57,6 +63,7 @@ HTTP_TIMEOUT_S = 20
 AWC_API = "https://aviationweather.gov/api/data"
 NAS_URL = "https://nasstatus.faa.gov/api/airport-status-information"
 NWS_API = "https://api.weather.gov/alerts/active"
+TFR_URL = "https://tfr.faa.gov/tfrapi/exportTfrList"
 
 # Compass octants by heading, for grouping runway ends into
 # traffic flows. Each octant is centred on its compass point
@@ -459,13 +466,88 @@ def _alerts_point(cfg):
     return float(home["lat"]), float(home["lon"])
 
 
+# ------------------------------------------------------------------- TFRs
+
+# The TFR list carries no geometry, so sector relevance cannot be
+# computed from coordinates: it is resolved by place name. A row
+# qualifies when its state matches the configured home state and
+# its description names one of the configured sector places (the
+# towns and neighbourhoods inside your sector, listed in
+# context.tfr_places in your config). What this filter cannot
+# see, honestly: a TFR centred just outside the named places
+# with a radius reaching in, and statewide / nationwide notices
+# (excluded by design - the standing nationwide notices would
+# make the display line permanent noise). TFRs are rare in most
+# sectors; when one is active over your home it is usually a VIP
+# movement or an event, which is exactly the "why is the sky
+# weird" answer this block exists for.
+
+
+def _tfr_cfg(cfg):
+    return _context_cfg(cfg).get("tfr") or {}
+
+
+def _tfr_places(cfg):
+    """The configured sector place names, lowercased, as a set."""
+    names = _tfr_cfg(cfg).get("places") or []
+    return {str(n).strip().lower() for n in names if str(n).strip()}
+
+
+def _tfr_state(cfg):
+    st = _tfr_cfg(cfg).get("state")
+    return str(st).strip().upper() if st else None
+
+
+def _tfr_place(description, places):
+    """The place a TFR description names: the text before the
+    first comma ("Exampletown, WA" -> "Exampletown"), or None
+    when the description leads with a state or a date instead of
+    a place (statewide notices). A bare state code is not a
+    place; a configured place name in the head slot is."""
+    if not description:
+        return None
+    head = description.strip().split(",", 1)[0].strip()
+    if not head or len(head) <= 2:
+        return head if head and head.lower() in places else None
+    return head
+
+
+def parse_tfr_list(rows, state, places):
+    """exportTfrList rows -> the sector-relevant TFRs.
+
+    A row qualifies when its state matches `state` and its
+    description names one of `places` (see the section comment
+    for the method and its limits). The description is carried
+    through trimmed, as the feed gives it: it holds the type's
+    plain reason text and the active window in words."""
+    out = []
+    for r in rows or []:
+        if state and (r.get("state") or "").strip().upper() != state:
+            continue
+        desc = (r.get("description") or "").strip()
+        place = _tfr_place(desc, places)
+        if place is None or place.lower() not in places:
+            continue
+        out.append({
+            "notam_id": r.get("notam_id"),
+            "type": r.get("type"),
+            "place": place,
+            "state": r.get("state"),
+            "facility": r.get("facility"),
+            "description": desc,
+            "creation_date": r.get("creation_date"),
+        })
+    return out
+
+
 def build_context(cfg, cache_dir, now=None, fetchers=None):
     """The state file's "context" object. Never raises: a failing
     source leaves its block null and a note in "errors".
 
-    fetchers, for tests, maps "weather" / "nas" / "nws" to
-    zero-argument callables returning the raw payload (a dict of
-    AWC rows, the NAS XML text, the NWS GeoJSON dict).
+    fetchers, for tests, maps "weather" / "nas" / "nws" / "tfr"
+    to zero-argument callables returning the raw payload (a dict
+    of AWC rows, the NAS XML text, the NWS GeoJSON dict, the TFR
+    list rows).
     """
     if now is None:
         now = time.time()
@@ -572,18 +654,50 @@ def build_context(cfg, cache_dir, now=None, fetchers=None):
     except Exception as e:
         errors["nws_alerts"] = str(e)
 
+    # -- TFRs (FAA temporary flight restrictions) --
+    tfr = None
+    tfr_state = _tfr_state(cfg)
+    tfr_places = _tfr_places(cfg)
+    if "tfr" not in _context_cfg(cfg):
+        pass  # TFR locality is opt-in; unconfigured stays silent
+    elif _tfr_cfg(cfg).get("enabled", True) and (tfr_state or tfr_places):
+        def fetch_tfr():
+            if "tfr" in fetchers:
+                return fetchers["tfr"]()
+            return json.loads(_http_get(TFR_URL))
+
+        payload, tfr_fetched_at, tfr_stale, err = _cached_fetch(
+            os.path.join(cache_dir, "context_tfr_cache.json"),
+            now, fetch_tfr)
+        if err:
+            errors["tfr"] = err
+        if payload is not None:
+            tfr = {
+                "tfrs": parse_tfr_list(payload, tfr_state, tfr_places),
+                "active_total": len(payload)
+                if isinstance(payload, list) else None,
+                "source": TFR_URL,
+                "fetched_at": tfr_fetched_at,
+                "stale": tfr_stale,
+            }
+    elif _tfr_cfg(cfg).get("enabled", True):
+        errors["tfr"] = "TFR locality configured without places " \
+                        "(context.tfr.places); TFRs skipped"
+
     return {
         "weather": weather,
         "runway_config": runway,
         "airport_status": status,
         "nws_alerts": alerts,
         "nws_source": nws_url,
+        "tfr": tfr,
         "fetched_at": {
             "weather": weather.get("fetched_at") if weather else None,
             "runway_config": runway.get("fetched_at") if runway else None,
             "airport_status": status.get("fetched_at") if status
             else None,
             "nws_alerts": alerts_fetched_at,
+            "tfr": tfr.get("fetched_at") if tfr else None,
         },
         "errors": errors,
     }
