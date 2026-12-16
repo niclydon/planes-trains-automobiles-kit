@@ -328,6 +328,7 @@ def test_overlay_feed_field_and_filtering(tmp_path):
     page = open(os.path.join(os.path.dirname(__file__), "..",
                              "src", "display", "layered.html")).read()
     assert 'id="scanneralerts"' in page and "f.scanner_alerts" in page
+    assert '#scanneralerts:empty { display:none; }' in page
 
 
 def test_overlay_server_doc_validation(tmp_path):
