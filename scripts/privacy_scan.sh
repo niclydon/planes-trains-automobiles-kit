@@ -37,7 +37,7 @@ FAIL=0
 scan() {
     label="$1"; pattern="$2"
     hits=$(grep -rInE "$pattern" \
-        --exclude-dir=.git --exclude-dir=__pycache__ \
+        --exclude-dir=.git --exclude=.git --exclude-dir=__pycache__ \
         --exclude-dir=.pytest_cache --exclude-dir=data \
         --exclude=privacy_scan.sh --exclude=airport_index.json \
         . 2>/dev/null)

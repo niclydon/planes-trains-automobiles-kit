@@ -154,3 +154,9 @@ def test_feed_carries_first_train_field(tmp_path):
                              "src", "display", "layered.html")
                 ).read()
     assert 'id="firsttrain"' in page and "f.first_train" in page
+    # Right-rail flow: First Train sits between Next Train and
+    # the scanner stack, so the cards cannot overlap.
+    rail = page[page.index('id="rightrail"'):]
+    assert rail.index('id="nexttrain"') < rail.index('id="firsttrain"') \
+        < rail.index('id="scanneralerts"')
+    assert page.count('top:96px') == 0

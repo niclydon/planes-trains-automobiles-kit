@@ -4,6 +4,16 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-16: right-rail stacking fix
+
+- The layered page's right rail is one flow column now:
+  Next Train, First Train, and the scanner-alert stack stack
+  in that order instead of First Train and the scanner stack
+  both claiming the same absolute slot, and the label
+  collision rect covers the whole rail. The privacy scan no
+  longer false-hits the .git pointer file in a linked
+  worktree. Suite 277.
+
 ## 2026-12-16: the scanner family
 
 Full story: `docs/narrative/2026-12-16-scanner-family.md`.

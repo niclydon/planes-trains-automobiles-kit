@@ -46,15 +46,18 @@
   #panel .ptile { border-radius:6px; background:#fff;
                   border:1px solid var(--chip-edge); margin-left:10px;
                   object-fit:contain; }
-  /* next train card */
-  #nexttrain { position:absolute; top:18px; right:18px; display:flex;
-               padding:5px 7px 4px 7px; }
+  /* right rail: train cards, then scanner alerts, in one
+     flow column so no two cards can claim the same slot */
+  #rightrail { position:absolute; top:18px; right:18px; display:flex;
+               flex-direction:column; align-items:flex-end; gap:8px; }
+  #nexttrain { display:flex; padding:5px 7px 4px 7px; }
   #nexttrain .accent { flex:0 0 5px; border-radius:2px; margin:1px 8px 1px 0; }
   #nexttrain .fk { font-size:12px; color:var(--chip-sub); line-height:15px; }
   #nexttrain .fl { font-size:16px; font-weight:700; line-height:19px; }
   #nexttrain .fd { font-size:12px; color:var(--chip-sub); line-height:15px; }
-  #scanneralerts { position:absolute; top:96px; right:18px; width:300px;
-                   display:flex; flex-direction:column; gap:8px; }
+  #scanneralerts { width:300px; display:flex; flex-direction:column;
+                   gap:8px; }
+  #scanneralerts:empty { display:none; }
   .scard { box-sizing:border-box; border:1px solid var(--line);
            border-left:4px solid #d33; border-radius:10px;
            background:var(--glass); backdrop-filter:blur(6px);
@@ -63,9 +66,8 @@
                line-height:14px; }
   .scard .ss { font-size:14px; font-weight:700; line-height:17px; }
   .scard .se { font-size:12px; color:var(--chip-sub); line-height:15px; }
-  #firsttrain { position:absolute; top:96px; right:18px; display:flex;
-                box-sizing:border-box; border-width:1px; border-radius:10px;
-                padding:9px 12px; }
+  #firsttrain { display:flex; box-sizing:border-box; border-width:1px;
+                border-radius:10px; padding:9px 12px; }
   #firsttrain .fk { font-size:12px; color:var(--chip-sub); line-height:15px; }
   #firsttrain .fl { font-size:16px; font-weight:700; line-height:19px; }
   #firsttrain .fd { font-size:12px; color:var(--chip-sub); line-height:15px; }
@@ -98,9 +100,11 @@
     </div>
   </div>
   <div id="panel" class="glass fadeable" style="display:none"></div>
-  <div id="nexttrain" class="glass fadeable" style="display:none"></div>
-  <div id="scanneralerts"></div>
-  <div id="firsttrain" class="glass fadeable" style="display:none"></div>
+  <div id="rightrail">
+    <div id="nexttrain" class="glass fadeable" style="display:none"></div>
+    <div id="firsttrain" class="glass fadeable" style="display:none"></div>
+    <div id="scanneralerts"></div>
+  </div>
   <div id="strip" class="glass"></div>
 </div>
 <script>
@@ -724,10 +728,10 @@ function reservedRects() {
   if (hdr.offsetWidth) {
     rects.push([18, 18, hdr.offsetWidth, hdr.offsetHeight]);
   }
-  const nt = document.getElementById('nexttrain');
-  if (nt.style.display !== 'none' && nt.offsetWidth) {
-    rects.push([W - 18 - nt.offsetWidth, 18, nt.offsetWidth,
-                nt.offsetHeight]);
+  const rail = document.getElementById('rightrail');
+  if (rail.offsetWidth && rail.offsetHeight) {
+    rects.push([W - 18 - rail.offsetWidth, 18, rail.offsetWidth,
+                rail.offsetHeight]);
   }
   if (geom) rects.push([0, geom.strip.y - 6, W, H - geom.strip.y + 6]);
   return rects;
