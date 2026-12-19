@@ -4,6 +4,27 @@ Chronological record of what landed and why. The long-form
 narratives live in `docs/narrative/`; this file is the index
 that points at them.
 
+## 2026-12-19: layered sync - glyph sizes, track-aligned trains, pass-ledger panel
+
+Full story:
+`docs/narrative/2026-12-19-layered-sync-port.md`.
+
+- Glyph manifest: trains 46 -> 32 px, ship 48 -> 24,
+  motorboat 38 -> 19, sailboat unchanged at 40; the layered
+  page honours size_px for train and vessel glyphs.
+- Trains orient along their track: the rail snap yields its
+  segment's bearing and a snapped train's glyph takes it,
+  sign chosen by the train's own motion; the feed-reported
+  heading stands beyond the snap radius.
+- The layered panel's fallback slot rotates (40 s) between
+  the sky context and a new pass-ledger panel (today's
+  repeat visitors and closest passes, from
+  flights/pass_analysis.day_summary in the home timezone);
+  the feed document carries the summary as its ledger field.
+- Not ported, on purpose: the estate's Forum re-bake note
+  (its basemap builder is estate-shaped; the kit's is a
+  different generalized module). Suite 281.
+
 ## 2026-12-16: right-rail stacking fix
 
 - The layered page's right rail is one flow column now:
