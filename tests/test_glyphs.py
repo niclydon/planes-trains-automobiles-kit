@@ -21,6 +21,21 @@ def _manifest():
         return json.load(f)
 
 
+class TestSizes(unittest.TestCase):
+    def test_train_and_vessel_sizes_match_the_reference(self):
+        # The reference deployment halved the surface glyphs
+        # against the trains (estate item (z)): trains 46 -> 32,
+        # the ship 48 -> 24, the motorboat 38 -> 19; the
+        # sailboat was deliberately left the largest boat at 40.
+        man = _manifest()
+        for name, g in man["glyphs"].items():
+            if g["kind"] == "train":
+                self.assertEqual(g["size_px"], 32, name)
+        self.assertEqual(man["glyphs"]["vessel"]["size_px"], 24)
+        self.assertEqual(man["glyphs"]["motorboat"]["size_px"], 19)
+        self.assertEqual(man["glyphs"]["sailboat"]["size_px"], 40)
+
+
 class TestManifest(unittest.TestCase):
     def test_every_glyph_has_both_variants_on_disk(self):
         man = _manifest()

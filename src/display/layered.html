@@ -373,9 +373,16 @@ function drawGlyph(c, tg, x, y, alpha) {
   const rec = glyphFor(tg.data.glyph_cat)
            || glyphFor(fallbackCat(tg.kind))
            || (tg.kind === 'train' ? glyphFor('train') : null);
-  const size = tg.glyphSize;
+  // Trains and vessels draw at the manifest's size_px (the
+  // reference deployment halved both against the old marker
+  // sizes: trains 46 -> 32, the ship 48 -> 24, the motorboat
+  // 38 -> 19); other kinds keep the page's fixed marker size.
+  const size = (tg.kind === 'train' || tg.kind === 'vessel')
+               && rec.glyph && rec.glyph.size_px
+    ? rec.glyph.size_px : tg.glyphSize;
   if (!rec || !rec.img.complete || !rec.img.naturalWidth) return false;
-  const hd = ((tg.heading || 0)
+  const hd = (((tg.kind === 'train' && tg.drawHeading != null)
+               ? tg.drawHeading : (tg.heading || 0))
               + (rec.glyph.heading_correction_deg || 0)) * Math.PI / 180;
   c.save();
   c.globalAlpha = alpha;
@@ -509,7 +516,12 @@ function trainXY(tg, rt) {
  * nearest point on those segments when within the feed's
  * radius. The grid cell is the radius, so the 3x3 cell
  * neighbourhood always contains every segment that could be
- * nearest - the snap is exact, not approximate. */
+ * nearest - the snap is exact, not approximate.
+ *
+ * The snap also yields the segment's bearing: the glyph's
+ * orientation comes from the track it sits on, not from the
+ * feed heading, which for commuter rail is absent entirely
+ * and for a dwelling train is its stale approach vector. */
 const snapGrids = new Map();
 function snapGrid(route) {
   if (snapGrids.has(route)) return snapGrids.get(route);
@@ -541,9 +553,9 @@ function feedSnapPx() {
   return (geom && geom.snap_px) || 8;
 }
 function snapToRail(route, x, y) {
-  if (!route || !geom) return [x, y];
+  if (!route || !geom) return [x, y, null];
   const rec = snapGrid(route);
-  if (rec.empty) return [x, y];
+  if (rec.empty) return [x, y, null];
   const gx = Math.floor(x / rec.cell), gy = Math.floor(y / rec.cell);
   let best = null, bestD2 = Infinity;
   for (let i = gx - 1; i <= gx + 1; i++) {
@@ -555,13 +567,65 @@ function snapToRail(route, x, y) {
         t = Math.max(0, Math.min(1, t));
         const px = ax + dx * t, py = ay + dy * t;
         const d2 = (x - px) * (x - px) + (y - py) * (y - py);
-        if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          // the segment's bearing in heading convention (0 =
+          // north, clockwise): the direction the track runs at
+          // the snap point
+          const az = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+          best = [px, py, az];
+        }
       }
     }
   }
   const r = feedSnapPx();
   if (best && bestD2 <= r * r) return best;
-  return [x, y];
+  return [x, y, null];
+}
+
+function motionRefDeg(tg) {
+  /* Best available direction of travel, used to choose the
+   * sign of a track bearing: the newest fix's reported heading
+   * when it carries one, else the displacement bearing between
+   * the two newest fixes when they are far enough apart to be
+   * motion rather than GPS jitter, else null. */
+  const fx = tg.fixes;
+  if (!fx.length) return null;
+  const last = fx[fx.length - 1];
+  if (last.hdg != null) return last.hdg;
+  const prev = fx[fx.length - 2];
+  if (prev && last.t > prev.t) {
+    const dLat = last.lat - prev.lat, dLon = last.lon - prev.lon;
+    const distKm = Math.hypot(dLat * 110.57,
+                              dLon * 111.32 *
+                                Math.cos(last.lat * Math.PI / 180));
+    if (distKm > 0.03) {
+      return (Math.atan2(dLon, dLat) * 180 / Math.PI + 360) % 360;
+    }
+  }
+  return null;
+}
+
+function trainDrawHeading(tg, sampleHdg) {
+  /* A train's glyph points along its track: when the drawn
+   * point snapped onto a rail segment, the glyph takes the
+   * segment's bearing, with the direction sign chosen closest
+   * to the train's own motion so an inbound train is not drawn
+   * flipped outbound. The motion heading alone is wrong for
+   * commuter rail in the reference deployment: the feed reports
+   * no bearing for those trains, so their glyphs drew unrotated
+   * (nose north) on east-west track; a dwelling train likewise
+   * sat on its last approach vector instead of aligned with
+   * the platform track. Beyond the snap radius, or with no
+   * geometry, the motion-model heading stands unchanged. */
+  if (tg.railBrg == null) return sampleHdg;
+  let ref = sampleHdg;
+  if (ref == null) ref = motionRefDeg(tg);
+  if (ref == null) return tg.railBrg;
+  const flip = (tg.railBrg + 180) % 360;
+  const dA = Math.abs(((tg.railBrg - ref + 540) % 360) - 180);
+  const dB = Math.abs(((flip - ref + 540) % 360) - 180);
+  return dB < dA ? flip : tg.railBrg;
 }
 
 function targetXY(tg, rt) {
@@ -570,6 +634,8 @@ function targetXY(tg, rt) {
     if (!p) return null;
     const snapped = snapToRail(tg.data.line, p[0], p[1]);
     if (p[2] != null) tg.heading = p[2];
+    tg.railBrg = snapped[2];
+    tg.drawHeading = trainDrawHeading(tg, p[2]);
     return snapped;
   }
   const p = samplePos(tg, rt);
@@ -897,6 +963,12 @@ function drawFurniture(f) {
         + (panel.sub ? '<div class="psub">' + esc(panel.sub) + '</div>' : '')
         + (panel.op_line ? '<div class="pop">' + esc(panel.op_line) + '</div>' : '')
         + (panel.blurb ? '<div class="pblurb">' + esc(panel.blurb) + '</div>' : '')
+        + (panel.stat_lines || []).map(s =>
+            '<div class="pstat">' + esc(s) + '</div>').join('');
+    } else if (panel.kind === 'regulars') {
+      p.innerHTML = '<div class="ptitle">' + esc(panel.title) + '</div>'
+        + (panel.lines || []).map(s =>
+            '<div class="psub">' + esc(s) + '</div>').join('')
         + (panel.stat_lines || []).map(s =>
             '<div class="pstat">' + esc(s) + '</div>').join('');
     } else {

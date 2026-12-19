@@ -107,7 +107,7 @@
    "heading_correction_deg": 0.0,
    "kind": "vessel",
    "night": "motorboat-night.png",
-   "size_px": 38,
+   "size_px": 19,
    "source": "raw/sheet-c-surface.webp cell 2,2",
    "subject": "small open motorboat, outboard motor"
   },
@@ -143,7 +143,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-1-line-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_line_glyphs.py",
    "subject": "train (subway silhouette, 1 Line tint)"
   },
@@ -152,7 +152,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-blue-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
    "subject": "subway train, chain of identical cars (Blue Line tint)"
   },
@@ -161,7 +161,7 @@
    "heading_correction_deg": 0.5,
    "kind": "train",
    "night": "train-cr-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,2 via build_train_line_glyphs.py",
    "subject": "commuter rail train, locomotive and coaches (Commuter Rail purple tint)"
   },
@@ -170,7 +170,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-green-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
    "subject": "subway train, chain of identical cars (Green Line tint)"
   },
@@ -179,7 +179,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-orange-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
    "subject": "subway train, chain of identical cars (Orange Line tint)"
   },
@@ -188,7 +188,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-red-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
    "subject": "subway train, chain of identical cars (Red Line tint)"
   },
@@ -197,7 +197,7 @@
    "heading_correction_deg": 0.0,
    "kind": "train",
    "night": "train-silver-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,1 via build_train_line_glyphs.py",
    "subject": "subway train, chain of identical cars (Silver Line tint)"
   },
@@ -206,7 +206,7 @@
    "heading_correction_deg": 0.5,
    "kind": "train",
    "night": "train-unknown-night.png",
-   "size_px": 46,
+   "size_px": 32,
    "source": "raw/sheet-c-surface.webp cell 1,2 via build_train_line_glyphs.py",
    "subject": "commuter rail train, locomotive and coaches (neutral, line unknown)"
   },
@@ -233,7 +233,7 @@
    "heading_correction_deg": -0.5,
    "kind": "vessel",
    "night": "vessel-night.png",
-   "size_px": 48,
+   "size_px": 24,
    "source": "raw/sheet-c-surface.webp cell 1,3",
    "subject": "cargo ship, pointed bow, stern superstructure"
   }
