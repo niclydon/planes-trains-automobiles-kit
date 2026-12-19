@@ -177,6 +177,70 @@ class TestFeed(unittest.TestCase):
         labels = [e["label"] for e in feed["legend"]]
         self.assertIn("1 LINE", labels)
 
+    def test_regulars_panel_shapes(self):
+        summary = {
+            "passes_today": 5,
+            "repeat_visitors": [{
+                "registration": "N123AB", "callsign": "ABC123",
+                "key": "abc", "type_desc": "CESSNA 172 SKYHAWK",
+                "passes": 3, "closest_km": 2.34}],
+            "closest": [{
+                "registration": "N999ZZ", "callsign": None,
+                "key": "def", "min_dist_km": 0.87,
+                "end_epoch": 1797700000.0}],
+        }
+        panel = layered_feed.regulars_panel(summary,
+                                            "America/New_York")
+        self.assertEqual(panel["kind"], "regulars")
+        self.assertEqual(panel["title"],
+                         "PASS LEDGER \u00b7 TODAY")
+        self.assertEqual(
+            panel["lines"],
+            ["N123AB \u00b7 Cessna 172 Skyhawk \u00b7 3 PASSES"
+             " \u00b7 BEST 2.3 KM"])
+        self.assertTrue(panel["stat_lines"][0].startswith(
+            "CLOSEST TODAY \u00b7 N999ZZ \u00b7 0.9 KM \u00b7 "))
+        self.assertIsNone(layered_feed.regulars_panel(None))
+        self.assertIsNone(layered_feed.regulars_panel(
+            {"passes_today": 0, "repeat_visitors": [],
+             "closest": []}))
+
+    def test_panel_fallback_rotation_and_single_source(self):
+        regulars = {"kind": "regulars",
+                    "title": "PASS LEDGER \u00b7 TODAY",
+                    "lines": ["N123AB \u00b7 3 PASSES"],
+                    "stat_lines": []}
+        both = layered_feed.format_panel(
+            None, ["CTX LINE"], "BOS", regulars=regulars)
+        self.assertIn(both["kind"], ("context", "regulars"))
+        self.assertEqual(
+            layered_feed.format_panel(None, ["CTX LINE"], "BOS")
+            ["kind"], "context")
+        self.assertEqual(
+            layered_feed.format_panel(None, None, "BOS",
+                                      regulars=regulars)["kind"],
+            "regulars")
+        self.assertIsNone(layered_feed.format_panel(
+            None, None, "BOS"))
+
+    def test_feed_carries_the_ledger_field(self):
+        cfg = _cfg()
+        surface = _surface()
+        projector, _meta = _projector(cfg, surface)
+        palette = layered_feed.page_palette(
+            themed_palette(surface, "night"))
+        feed = layered_feed.build_feed(
+            cfg, surface, {"generated_at": time.time()}, [], {},
+            {}, projector, "night", "test", palette,
+            "/basemap-night.png", layered_feed.OSM_CREDIT, None,
+            ledger={"passes_today": 2})
+        self.assertEqual(feed["ledger"], {"passes_today": 2})
+        feed = layered_feed.build_feed(
+            cfg, surface, {"generated_at": time.time()}, [], {},
+            {}, projector, "night", "test", palette,
+            "/basemap-night.png", layered_feed.OSM_CREDIT, None)
+        self.assertIsNone(feed["ledger"])
+
     def test_stale_state_empties_the_sky(self):
         cfg = _cfg()
         surface = _surface()

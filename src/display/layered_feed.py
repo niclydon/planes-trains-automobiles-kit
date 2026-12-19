@@ -62,6 +62,8 @@ import math
 import os
 import sys
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from common import geo  # noqa: E402
@@ -80,6 +82,9 @@ ACCENT_WIDEBODY = [151, 90, 255]
 
 STALE_STATE_S = 300.0     # older flight state than this: empty sky
 DEFAULT_SNAP_M = 250.0    # train snap radius when unconfigured
+PANEL_FALLBACK_ROTATE_S = 40  # the no-spotlight panel slot
+# alternates between the context lines and the pass-ledger
+# picture on this cadence
 
 
 def page_palette(pal):
@@ -364,10 +369,65 @@ def ticker_for(state):
     return " · ".join(parts)
 
 
+def _title_desc(td):
+    """The panel type-desc casing rule: shouty all-caps words
+    (4+ letters) title-case, the rest passes through, and the
+    result is capped at 40 characters."""
+    if not td:
+        return ""
+    td = " ".join(
+        w.title() if (w.isalpha() and w.isupper() and len(w) >= 4)
+        else w for w in str(td).split())
+    if len(td) > 40:
+        td = td[:39] + "\u2026"
+    return td
+
+
+def regulars_panel(summary, tz_name="UTC"):
+    """The pass-ledger panel: today's repeat visitors as
+    lines, the day's closest passes as stat lines, in the
+    panel's existing shapes. `summary` is
+    flights/pass_analysis.day_summary's output for the
+    home-timezone day. None when the ledger holds nothing
+    worth showing today."""
+    if not summary or not summary.get("passes_today"):
+        return None
+    lines = []
+    for g in summary.get("repeat_visitors") or []:
+        tail = g.get("registration") or g.get("callsign") \
+            or g.get("key") or "?"
+        s = tail
+        td = _title_desc(g.get("type_desc"))
+        if td:
+            s += " \u00b7 " + td
+        s += " \u00b7 %d PASSES" % g["passes"]
+        if g.get("closest_km") is not None:
+            s += " \u00b7 BEST %.1f KM" % g["closest_km"]
+        lines.append(s)
+    stat_lines = []
+    for c in summary.get("closest") or []:
+        tail = c.get("registration") or c.get("callsign") \
+            or c.get("key") or "?"
+        s = "CLOSEST TODAY \u00b7 %s \u00b7 %.1f KM" % (
+            tail, c["min_dist_km"])
+        if c.get("end_epoch"):
+            et = datetime.fromtimestamp(
+                float(c["end_epoch"]), ZoneInfo(tz_name))
+            s += " \u00b7 " + et.strftime("%-I:%M %p")
+        stat_lines.append(s)
+    if not lines and not stat_lines:
+        return None
+    return {"kind": "regulars", "title": "PASS LEDGER \u00b7 TODAY",
+            "lines": lines, "stat_lines": stat_lines}
+
+
 def format_panel(entry, context, airport_label, icon_url=None,
-                 logo_url=None):
+                 logo_url=None, regulars=None):
     """The feed's panel object from the blurbs payload pieces
-    (the player's _info_panel parts), or the context fallback."""
+    (the player's _info_panel parts), or the fallback slot,
+    which rotates between the SKY CONTEXT lines and the
+    pass-ledger picture (regulars) on PANEL_FALLBACK_ROTATE_S,
+    showing whichever exists when only one does."""
     if entry is not None:
         d = entry.get("dossier") or {}
         title = " ".join(x for x in [d.get("callsign"),
@@ -396,17 +456,23 @@ def format_panel(entry, context, airport_label, icon_url=None,
                 "blurb": entry.get("blurb"),
                 "stat_lines": [stat] if stat else [],
                 "logo_url": logo_url, "icon_url": icon_url}
+    context_panel = None
     if context:
         label = airport_label or "LOCAL"
-        return {"kind": "context",
-                "title": "SKY CONTEXT · %s" % label, "lines": context}
-    return None
+        context_panel = {"kind": "context",
+                         "title": "SKY CONTEXT \u00b7 %s" % label,
+                         "lines": context}
+    if context_panel and regulars:
+        if int(time.time() // PANEL_FALLBACK_ROTATE_S) % 2 == 0:
+            return context_panel
+        return regulars
+    return context_panel or regulars
 
 
 def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
                projector, theme_name, theme_why, palette,
                basemap_url, basemap_credit, panel,
-               scanner_alerts=None, first_train=None):
+               scanner_alerts=None, first_train=None, ledger=None):
     """One feed document (see module doc). Pure: the server
     owns fetching and caching, this owns shaping."""
     now = time.time()
@@ -462,6 +528,6 @@ def build_feed(cfg, surface, state, vehicles, board, rail_geometry,
         "aircraft": aircraft, "trains": trains, "vessels": [],
         "panel": panel, "next_train": next_train,
         "scanner_alerts": scanner_alerts or [],
-        "first_train": first_train,
+        "first_train": first_train, "ledger": ledger,
         "ticker": ticker_for(state), "legend": legend,
     }

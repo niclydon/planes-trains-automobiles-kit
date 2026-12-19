@@ -86,6 +86,7 @@ class LayeredService:
         self._mcp_cache = {}
         self._graded = {}
         self._panel_cache = (0.0, None, None)
+        self._ledger_cache = None  # ((stamp, date), summary)
         self._basemap_img = None
         self._basemap_meta = None
         self._rail_geometry = None
@@ -203,6 +204,46 @@ class LayeredService:
             _log("theme decision failed, dark scheme kept: %s" % e)
             return "night", "decision failed, dark scheme kept"
 
+    # -- pass ledger ----------------------------------------------
+
+    def _ledger_path(self):
+        fam = ((self.cfg.get("alerts") or {}).get("familiarity")
+               or {})
+        return os.path.join(
+            self.data_dir, fam.get("ledger_file") or "passes.jsonl")
+
+    def _home_tz(self):
+        return (self.cfg.get("home") or {}).get("timezone") or "UTC"
+
+    def ledger_summary(self):
+        """Today's pass-ledger summary (flights/pass_analysis),
+        memoized on the ledger file's (size, mtime) stamp and
+        the local date: a feed build re-reads nothing when the
+        ledger has not grown, and pass_ledger.load_passes is
+        itself incremental when it has. None when the analysis
+        is unavailable."""
+        now = time.time()
+        try:
+            from flights import pass_analysis
+            stamp = None
+            try:
+                st = os.stat(self._ledger_path())
+                stamp = (st.st_size, st.st_mtime_ns)
+            except OSError:
+                stamp = None
+            date_local = pass_analysis.day_bounds(
+                now, self._home_tz())[2]
+            key = (stamp, date_local)
+            if self._ledger_cache and self._ledger_cache[0] == key:
+                return self._ledger_cache[1]
+            summary = pass_analysis.day_summary(
+                now, path=self._ledger_path(),
+                tz_name=self._home_tz())
+            self._ledger_cache = (key, summary)
+            return summary
+        except Exception:
+            return None
+
     # -- panel ----------------------------------------------------
 
     def panel(self, state):
@@ -255,10 +296,15 @@ class LayeredService:
                     if self.logos_dir and cs and os.path.exists(
                             os.path.join(self.logos_dir, cs + ".png")):
                         logo_url = "/logos/%s.png" % cs
+            regulars = None
+            if entry is None:
+                regulars = layered_feed.regulars_panel(
+                    self.ledger_summary(), self._home_tz())
             panel = layered_feed.format_panel(
                 entry, blurbs.context_lines(
                     (state or {}).get("context"), airport_label=label),
-                label, icon_url=icon_url, logo_url=logo_url)
+                label, icon_url=icon_url, logo_url=logo_url,
+                regulars=regulars)
         except Exception as e:
             _log("panel build failed, feed ships without it: %s" % e)
             panel = None
@@ -354,7 +400,8 @@ class LayeredService:
             "/basemap-%s.png" % theme_name, layered_feed.OSM_CREDIT,
             self.panel(state),
             scanner_alerts=self.scanner_alerts(),
-            first_train=self.first_train(vehicles))
+            first_train=self.first_train(vehicles),
+            ledger=self.ledger_summary())
 
 
 def make_handler(svc):
